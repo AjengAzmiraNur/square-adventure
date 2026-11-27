@@ -40,7 +40,7 @@ npm run build     # memastikan build produksi bebas error
 
 ## KUBI (Mode Petunjuk & Mode AI) — diuji 27 November 2026
 
-**Otomatis — backend 121 test lulus**: 82 test lama tetap lulus, ditambah 39 test KUBI di `tests/test_kubi.py`. Server AI digantikan tiruan; tidak ada panggilan internet.
+**Otomatis — backend 124 test lulus**: 82 test lama tetap lulus, ditambah 42 test KUBI di `tests/test_kubi.py`, termasuk penyaring topik dan contoh percakapan untuk model lokal. Server AI digantikan tiruan; tidak ada panggilan internet.
 
 | Area | Yang diuji |
 |---|---|
@@ -51,7 +51,7 @@ npm run build     # memastikan build produksi bebas error
 | Pemetaan error | HTTP 401/402/403/429/400/500/503, timeout, gagal koneksi, respons kosong/tidak valid → pesan ramah |
 | System prompt | Prompt lengkap & ringkas memuat identitas KUBI, materi, Literasi Matematis, Cognitive Load, scaffolding, penanganan jawaban salah & di luar materi; RMT tidak masuk prompt selama `kubi_rmt.md` kosong |
 
-**Otomatis — frontend 60 test lulus** (`vitest`) dan `vite build` berhasil. Test dijalankan dengan runtime Node bawaan VS Code karena Node.js belum terpasang. Ada 16 test Mode Petunjuk (`kubiLocal.test.js`):
+**Otomatis — frontend 62 test lulus** (`vitest`) dan `vite build` berhasil. Test dijalankan dengan runtime Node bawaan VS Code karena Node.js belum terpasang. Ada 18 test Mode Petunjuk (`kubiLocal.test.js`), termasuk pembagian tugas Mode Petunjuk ↔ Mode AI:
 - tidak langsung memberi jawaban akhir;
 - diagnosis n × 2 dan suku yang bergeser satu;
 - pembahasan lengkap setelah 3 kali salah;
@@ -64,8 +64,12 @@ npm run build     # memastikan build produksi bebas error
 - Ollama dimatikan → 503, yang memicu Mode Petunjuk di aplikasi;
 - tanpa konfigurasi AI → `kubi: false`.
 
+**Model asli (Ollama 0.40.18 + `qwen2.5:3b`, sudah terpasang di laptop pengembangan)**:
+- Pertanyaan di luar materi → ditolak ramah oleh penyaring (±2 dtk).
+- Pertanyaan bebas → dijawab ±8–20 dtk (pertanyaan pertama ±20–35 dtk). Bahasanya ramah, tetapi isinya kadang kurang tepat.
+- Sebelum pembagian tugas: model menilai jawaban salah "16" (suku ke-8) sebagai "Tepat!" dan menjawab soal secara langsung. Karena itu soal dan pengecekan jawaban kini selalu ditangani Mode Petunjuk. Hasil lengkap ada di `docs/KUBI_AI_TUTOR.md`.
+
 **BELUM diuji**:
-- Ollama sungguhan dan kualitas jawaban model lokal (Ollama belum terpasang di laptop pengembangan).
 - Tampilan panel chat di browser nyata (laptop & Android), termasuk perpindahan otomatis Mode AI → Mode Petunjuk.
 
 ### Daftar uji manual KUBI

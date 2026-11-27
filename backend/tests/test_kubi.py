@@ -319,3 +319,29 @@ def test_compact_prompt_keeps_core_principles():
                    "arti hasilnya", "jangan menyalahkan", "bukan matematika", "Jangan memakai LaTeX"]:
         assert phrase in COMPACT_PROMPT, phrase
     assert len(COMPACT_PROMPT) < len(BASE_PROMPT) / 2
+
+
+def test_topic_filter_for_local_model():
+    from app.services.kubi import is_math_related
+    assert not is_math_related("Siapa presiden pertama Indonesia?")
+    assert not is_math_related("Apa makanan favorit kamu hari ini?")
+    for ok in ["Kenapa disebut bilangan persegi?", "Suku ke-5 berapa?", "belum paham",
+               "Contoh pola persegi di kehidupan sehari-hari apa?", "Apa bedanya persegi dan persegi panjang?"]:
+        assert is_math_related(ok), ok
+
+
+def test_local_mode_blocks_off_topic_and_adds_examples():
+    from app.services.kubi import FEW_SHOT, OFF_TOPIC_REPLY
+    kubi_limiter.hits.clear()
+    fake = FakeKubi()
+    client = TestClient(create_app(Settings(_env_file=None, ai_base_url=OLLAMA, ai_model="qwen2.5:3b"), kubi_client=fake))
+    r = ask(client, "Siapa presiden pertama Indonesia?")
+    assert r.json()["reply"] == OFF_TOPIC_REPLY and fake.calls == []  # model tidak dipanggil
+    assert ask(client, "Kenapa disebut bilangan persegi?").status_code == 200
+    sent = fake.calls[0]
+    assert sent[1:1 + len(FEW_SHOT)] == FEW_SHOT and sent[-1]["content"] == "Kenapa disebut bilangan persegi?"
+
+
+def test_cloud_mode_has_no_filter_or_examples(env, kubi):
+    assert ask(env["client"], "Siapa presiden pertama Indonesia?").json()["reply"] == kubi.reply
+    assert len(kubi.calls[0]) == 2

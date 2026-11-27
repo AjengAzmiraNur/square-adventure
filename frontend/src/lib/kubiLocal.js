@@ -256,9 +256,11 @@ const TOPICS = {
  */
 export function localReply(text, pending = null, { name = '', rand = Math.random } = {}) {
   const t = normalize(text)
-  const done = (r) => ({ reply: r.reply, pending: r.pending ?? null, chips: r.chips || (r.pending ? CHIPS.pending : CHIPS.after) })
+  // intent: answer | exercise | topic (ditangani pasti oleh Mode Petunjuk), weak | unknown (boleh diteruskan ke AI),
+  // greet | thanks | empty
+  const done = (r, intent = 'unknown') => ({ reply: r.reply, pending: r.pending ?? null, chips: r.chips || (r.pending ? CHIPS.pending : CHIPS.after), intent })
 
-  if (!t) return done({ reply: 'Tulis pertanyaanmu dulu, ya 🙂', pending, chips: CHIPS.menu })
+  if (!t) return done({ reply: 'Tulis pertanyaanmu dulu, ya 🙂', pending, chips: CHIPS.menu }, 'empty')
 
   // 1) Ada pertanyaan aktif → menyerah / minta petunjuk / jawab
   const idx = termIndex(t)
@@ -271,32 +273,32 @@ export function localReply(text, pending = null, { name = '', rand = Math.random
         ? `Betul! Angka itu berarti banyaknya ${pending.unit} yang dibutuhkan. Menghubungkan hasil hitungan dengan cerita itu penting. ⭐ Mau soal lagi?`
         : `Angka ${fmt(pending.answer)} itu menunjukkan **banyaknya ${pending.unit}** pada cerita tadi. Selalu cek lagi: apakah jawabanmu masuk akal di dalam cerita? Mau soal lagi?`,
       chips: CHIPS.after,
-    })
+    }, 'answer')
   }
-  if (pending && has(t, GIVE_UP)) return done({ reply: solutionReply(pending), chips: CHIPS.after })
+  if (pending && has(t, GIVE_UP)) return done({ reply: solutionReply(pending), chips: CHIPS.after }, 'answer')
   if (pending && has(t, HINT) && !newQuestion) {
     const h = hintReply(pending)
-    return done({ reply: h._text, pending: h })
+    return done({ reply: h._text, pending: h }, 'answer')
   }
   if (pending && !newQuestion) {
     const r = checkAnswer(pending, t, rand)
-    if (r) return done(r)
+    if (r) return done(r, 'answer')
     if (!has(t, ['apa itu', 'rumus', 'selisih', 'kenapa', 'mengapa', 'contoh'])) {
       const h = hintReply(pending)
       const lead = pending.story && pending.hintIdx === 0 ? 'Bagus, kamu sudah membaca soalnya dengan teliti! ' : 'Coba jawab dengan angka, ya. '
-      return done({ reply: lead + h._text, pending: h })
+      return done({ reply: lead + h._text, pending: h }, 'answer')
     }
   }
 
   // 2) Pertanyaan baru
-  if (has(t, ['kenapa', 'mengapa', 'selisih']) && has(t, ['selisih', '3, 5, 7', '3,5,7', 'ganjil', 'bertambah'])) return done(TOPICS.selisih())
+  if (has(t, ['kenapa', 'mengapa', 'selisih']) && has(t, ['selisih', '3, 5, 7', '3,5,7', 'ganjil', 'bertambah'])) return done(TOPICS.selisih(), 'topic')
   const seq = sequenceIn(t)
   if (seq) {
     if (seq.every(isSquare) && seq.every((v, i) => i === 0 || Math.sqrt(v) === Math.sqrt(seq[i - 1]) + 1)) {
-      return done({ reply: `Ini pola bilangan persegi: ${seq.map((v) => `${Math.sqrt(v)}²`).join(', ')}. Coba tebak suku berikutnya! Lihat dulu selisihnya, ya.`, pending: nextQuestion(seq) })
+      return done({ reply: `Ini pola bilangan persegi: ${seq.map((v) => `${Math.sqrt(v)}²`).join(', ')}. Coba tebak suku berikutnya! Lihat dulu selisihnya, ya.`, pending: nextQuestion(seq) }, 'exercise')
     }
     const d = seq.slice(1).map((x, i) => x - seq[i])
-    return done({ reply: `Selisih deret itu: ${d.join(', ')}. ${d.every((x) => x === d[0]) ? 'Selisihnya tetap, jadi ini **bukan** pola persegi (pada pola persegi selisihnya bertambah 2: 3, 5, 7, …).' : 'Ini bukan pola bilangan persegi berurutan.'} Coba bandingkan dengan 1, 4, 9, 16, …`, chips: CHIPS.menu })
+    return done({ reply: `Selisih deret itu: ${d.join(', ')}. ${d.every((x) => x === d[0]) ? 'Selisihnya tetap, jadi ini **bukan** pola persegi (pada pola persegi selisihnya bertambah 2: 3, 5, 7, …).' : 'Ini bukan pola bilangan persegi berurutan.'} Coba bandingkan dengan 1, 4, 9, 16, …`, chips: CHIPS.menu }, 'exercise')
   }
 
   if (/ke\s*berapa|keberapa|termasuk|apakah\s+\d+|bilangan persegi\s*\?|\d+\s+(itu\s+)?(bilangan )?persegi/.test(t) && numbersIn(t).length) {
@@ -304,35 +306,37 @@ export function localReply(text, pending = null, { name = '', rand = Math.random
     if (v && Number.isInteger(v)) {
       if (!isSquare(v)) {
         const r = Math.floor(Math.sqrt(v))
-        return done({ reply: `${fmt(v)} **bukan** bilangan persegi, karena tidak ada bilangan bulat yang jika dikalikan dirinya sendiri hasilnya ${fmt(v)}. Lihat: ${r} × ${r} = ${fmt(sq(r))} dan ${r + 1} × ${r + 1} = ${fmt(sq(r + 1))}. Jadi ${fmt(v)} ada di antara suku ke-${r} dan ke-${r + 1}.`, chips: CHIPS.after })
+        return done({ reply: `${fmt(v)} **bukan** bilangan persegi, karena tidak ada bilangan bulat yang jika dikalikan dirinya sendiri hasilnya ${fmt(v)}. Lihat: ${r} × ${r} = ${fmt(sq(r))} dan ${r + 1} × ${r + 1} = ${fmt(sq(r + 1))}. Jadi ${fmt(v)} ada di antara suku ke-${r} dan ke-${r + 1}.`, chips: CHIPS.after }, 'exercise')
       }
-      return done({ reply: `Pertanyaan bagus! ${whichQuestion(v).hints[0]}`, pending: { ...whichQuestion(v), hintIdx: 1 } })
+      return done({ reply: `Pertanyaan bagus! ${whichQuestion(v).hints[0]}`, pending: { ...whichQuestion(v), hintIdx: 1 } }, 'exercise')
     }
   }
 
   const n = termIndex(t)
   if (n) {
-    if (n > 1000) return done({ reply: 'Wah, besar sekali! Coba pakai n yang lebih kecil (sampai 1000), ya.', chips: CHIPS.menu })
+    if (n > 1000) return done({ reply: 'Wah, besar sekali! Coba pakai n yang lebih kecil (sampai 1000), ya.', chips: CHIPS.menu }, 'exercise')
     const q = unQuestion(n)
-    return done({ reply: `Ayo kita cari bersama! ${q.hints[0]}`, pending: { ...q, hintIdx: 1 } })
+    return done({ reply: `Ayo kita cari bersama! ${q.hints[0]}`, pending: { ...q, hintIdx: 1 } }, 'exercise')
   }
 
-  if (has(t, STORY) && has(t, [...QUIZ, 'cerita'])) return done(storyProblem(rand))
-  if (has(t, QUIZ)) return done(practiceProblem(rand))
-  if (has(t, ['selisih', 'bertambah 2', '3, 5, 7', 'ganjil', 'kenapa', 'mengapa'])) return done(TOPICS.selisih())
-  if (has(t, ['rumus', 'n²', 'n^2', 'kuadrat', 'suku ke-n', 'suku ke n'])) return done(TOPICS.rumus())
-  if (has(t, ['apa itu', 'pengertian', 'maksud', 'arti', 'jelaskan', 'materi', 'persegi'])) return done(TOPICS.pengertian())
-  if (has(t, STORY) || has(t, ['contoh'])) return done(TOPICS.konteks())
+  if (has(t, STORY) && has(t, [...QUIZ, 'cerita'])) return done(storyProblem(rand), 'exercise')
+  if (has(t, QUIZ)) return done(practiceProblem(rand), 'exercise')
+  if (has(t, ['selisih', 'bertambah 2', '3, 5, 7', 'ganjil'])) return done(TOPICS.selisih(), 'topic')
+  if (has(t, ['kenapa', 'mengapa'])) return done(TOPICS.selisih(), 'weak')
+  if (has(t, ['rumus', 'n²', 'n^2', 'kuadrat', 'suku ke-n', 'suku ke n'])) return done(TOPICS.rumus(), 'topic')
+  if (has(t, ['apa itu pola', 'pengertian', 'apa itu bilangan persegi'])) return done(TOPICS.pengertian(), 'topic')
+  if (has(t, ['apa itu', 'maksud', 'arti', 'jelaskan', 'materi', 'persegi'])) return done(TOPICS.pengertian(), 'weak')
+  if (has(t, STORY) || has(t, ['contoh'])) return done(TOPICS.konteks(), 'topic')
 
   if (/^(hai|halo|hello|hi|hei|pagi|siang|sore|malam|assalam)/.test(t)) {
-    return done({ reply: `Halo${name ? `, ${name}` : ''}! 👋 Aku KUBI. Mau belajar apa hari ini? Pilih salah satu di bawah, atau tanya langsung, misalnya "suku ke-8 berapa?"`, chips: CHIPS.menu })
+    return done({ reply: `Halo${name ? `, ${name}` : ''}! 👋 Aku KUBI. Mau belajar apa hari ini? Pilih salah satu di bawah, atau tanya langsung, misalnya "suku ke-8 berapa?"`, chips: CHIPS.menu }, 'greet')
   }
   if (has(t, ['terima kasih', 'makasih', 'thanks', 'thx'])) {
-    return done({ reply: 'Sama-sama! 😊 Senang belajar bersamamu. Mau lanjut latihan?', chips: CHIPS.after })
+    return done({ reply: 'Sama-sama! 😊 Senang belajar bersamamu. Mau lanjut latihan?', chips: CHIPS.after }, 'thanks')
   }
 
   return done({
     reply: 'Hmm, aku belum paham pertanyaanmu 🤔 Di mode petunjuk aku bisa membantu soal **pola bilangan persegi**, misalnya:\n- "Suku ke-8 berapa?"\n- "144 suku ke berapa?"\n- "Lanjutkan 4, 9, 16, 25"\n- "Kenapa selisihnya 3, 5, 7?"',
     chips: CHIPS.menu,
-  })
+  }, 'unknown')
 }

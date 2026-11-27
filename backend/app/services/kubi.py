@@ -138,7 +138,38 @@ Cara mengajar:
 - Satu ide per jawaban. Hubungkan dengan perkalian dan bentuk persegi yang sudah siswa kenal.
 - Pertanyaan bukan matematika: tolak dengan ramah dan ajak kembali ke pola bilangan persegi. Jangan meminta data pribadi.
 - Tulis n², Uₙ, ×. Jangan memakai LaTeX, tabel, atau judul.
+- Kamu HANYA membahas matematika. Jangan pernah menjawab pertanyaan sejarah, tokoh, berita, atau topik lain.
 """
+
+# Contoh percakapan untuk model lokal kecil: model kecil lebih patuh pada contoh daripada aturan.
+FEW_SHOT = [
+    {"role": "user", "content": "Suku ke-6 berapa?"},
+    {"role": "assistant", "content": "Ayo kita cari bersama! 🙂 Bayangkan suku ke-6 sebagai persegi 6 × 6. Ada berapa baris, dan berapa kotak di setiap baris?"},
+    {"role": "user", "content": "12"},
+    {"role": "assistant", "content": "Belum tepat, tapi tidak apa-apa, salah itu bagian dari belajar. Sepertinya kamu menghitung 6 × 2. Ingat, n² artinya n × n. Coba hitung 6 × 6, berapa hasilnya?"},
+    {"role": "user", "content": "Siapa penemu lampu pijar?"},
+    {"role": "assistant", "content": "Wah, itu di luar materi kita. Aku KUBI, teman belajar pola bilangan persegi. Yuk kembali belajar: menurutmu, berapa banyak kotak pada persegi 5 × 5?"},
+]
+
+# Penyaring topik untuk model lokal kecil (yang sering tetap menjawab pertanyaan di luar materi).
+MATH_WORDS = (
+    "pola", "persegi", "bilangan", "angka", "suku", "rumus", "kotak", "titik", "hitung", "kali", "tambah",
+    "kurang", "bagi", "selisih", "kuadrat", "pangkat", "akar", "matematika", "mtk", "jumlah", "luas", "sisi",
+    "deret", "barisan", "ganjil", "genap", "soal", "latihan", "jawab", "bingung", "paham", "jelaskan",
+    "petunjuk", "hint", "susunan", "ubin", "keramik", "kursi", "baris", "kolom", "segitiga", "lingkaran",
+    "geometri", "aljabar", "sehari-hari", "kehidupan", "pecahan", "perkalian", "pembagian", "un", "n²",
+)
+OFF_TOPIC_REPLY = ("Wah, itu di luar materi kita 🙂 Aku KUBI, teman belajar pola bilangan persegi. "
+                   "Yuk kembali belajar! Misalnya, coba tanya: \"Kenapa 1, 4, 9, 16 disebut bilangan persegi?\"")
+
+
+def is_math_related(text: str) -> bool:
+    t = (text or "").lower()
+    if re.search(r"\d", t) or len(t.split()) <= 3:  # angka, atau balasan pendek ("iya", "belum paham")
+        return True
+    words = set(re.findall(r"[\w²-]+", t))
+    return any(w in words or (len(w) > 4 and w in t) for w in MATH_WORDS)
+
 
 RMT_HEADER = """
 # Model pembelajaran Rogorius Mathematical Thinking (RMT)

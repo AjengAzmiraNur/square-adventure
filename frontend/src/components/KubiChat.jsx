@@ -10,6 +10,8 @@ import { KubiFace } from './Kubi'
 const HIDDEN_ON = ['/app/evaluasi']
 // Kegagalan Mode AI yang dialihkan ke Mode Petunjuk (server mati, AI belum aktif, sibuk, timeout).
 const FALLBACK_STATUS = new Set([0, 404, 429, 502, 503, 504])
+// Intent Mode Petunjuk yang boleh diteruskan ke Mode AI (pertanyaan bebas / kata kunci umum).
+const AI_INTENTS = new Set(['unknown', 'weak'])
 
 function Inline({ text }) {
   return parseInline(text).map((p, i) => (p.bold ? <strong key={i} className="font-extrabold text-navy">{p.text}</strong> : <Fragment key={i}>{p.text}</Fragment>))
@@ -122,9 +124,9 @@ export default function KubiChat() {
   )
 
   const answerLocally = useCallback(
-    (history, currentPending, note = '') => {
+    (history, currentPending, note = '', precomputed = null) => {
       const last = history[history.length - 1]?.content || ''
-      const r = localReply(last, currentPending, { name: firstName })
+      const r = precomputed || localReply(last, currentPending, { name: firstName })
       const msg = { role: 'assistant', content: note ? `${note}\n\n${r.reply}` : r.reply, source: 'local', chips: r.chips }
       commit({ messages: [...history, msg], pending: r.pending })
     },
@@ -139,10 +141,13 @@ export default function KubiChat() {
       setLoading(true)
       setError('')
       try {
-        if (mode !== 'ai') {
+        // Soal, pengecekan jawaban, dan topik inti SELALU dijawab Mode Petunjuk (hitungan pasti benar).
+        // Mode AI hanya untuk pertanyaan bebas yang tidak dikenali Mode Petunjuk.
+        const local = localReply(history[history.length - 1]?.content || '', currentPending, { name: firstName })
+        if (mode !== 'ai' || !AI_INTENTS.has(local.intent)) {
           await wait(350) // jeda singkat agar terasa seperti percakapan
           if (ctrl.signal.aborted) return
-          answerLocally(history, currentPending)
+          answerLocally(history, currentPending, '', local)
           return
         }
         const reply = await askKubi(history, { page: location.pathname, name: profile?.full_name, signal: ctrl.signal })
@@ -165,7 +170,7 @@ export default function KubiChat() {
         }
       }
     },
-    [answerLocally, commit, location.pathname, mode, profile?.full_name],
+    [answerLocally, commit, firstName, location.pathname, mode, profile?.full_name],
   )
 
   const submit = (text) => {

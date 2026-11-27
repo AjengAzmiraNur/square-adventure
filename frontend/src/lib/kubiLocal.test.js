@@ -145,3 +145,18 @@ describe('topik lain', () => {
     }
   })
 })
+
+describe('pembagian tugas Mode Petunjuk ↔ Mode AI', () => {
+  it('soal, jawaban, dan topik inti tetap ditangani Mode Petunjuk', () => {
+    expect(localReply('Suku ke-8 berapa?').intent).toBe('exercise')
+    expect(localReply('Beri aku soal latihan', null, { rand: fixed(0) }).intent).toBe('exercise')
+    expect(localReply('Kenapa selisihnya 3, 5, 7?').intent).toBe('topic')
+    expect(localReply('Bagaimana rumusnya?').intent).toBe('topic')
+    const [q] = chat(['Suku ke-8 berapa?'])
+    expect(localReply('16', q.pending).intent).toBe('answer')
+  })
+  it('pertanyaan bebas diteruskan ke Mode AI', () => {
+    expect(localReply('Kenapa disebut persegi, bukan kotak?').intent).toBe('weak')
+    expect(localReply('Apa bedanya dengan pola bilangan segitiga?').intent).toBe('unknown')
+  })
+})

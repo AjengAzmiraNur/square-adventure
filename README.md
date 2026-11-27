@@ -95,7 +95,7 @@ Browser / Android (React)
 │   ├── scripts/
 │   │   ├── generate_seed.py     # membuat supabase/seed.sql
 │   │   └── create_user.py       # membuat akun guru/siswa dari terminal
-│   └── tests/                   # 121 test pytest
+│   └── tests/                   # 124 test pytest
 └── frontend/
     ├── .env.example
     ├── capacitor.config.json
@@ -195,7 +195,7 @@ Cek <http://localhost:8000/api/health> → `"configured": true` (dan `"kubi": tr
    ```
 4. Jalankan ulang backend. Cek `/api/health` → `"kubi": true`. Di panel KUBI akan tampil label **Mode AI**.
 
-Jika Ollama mati atau lambat, KUBI otomatis kembali ke Mode Petunjuk. Pengaturan lain ada di `backend/.env.example`: `AI_TIMEOUT_SECONDS`, `KUBI_PROMPT_STYLE`, `KUBI_ALLOW_GUEST`, `KUBI_RATE_LIMIT_PER_MINUTE`.
+Saat Mode AI aktif, soal dan pengecekan jawaban tetap ditangani Mode Petunjuk (pasti benar). AI hanya menjawab pertanyaan bebas, karena model lokal kecil tidak andal untuk memeriksa jawaban. Jika Ollama mati atau lambat, KUBI otomatis kembali ke Mode Petunjuk. Pengaturan lain ada di `backend/.env.example`: `AI_TIMEOUT_SECONDS`, `KUBI_PROMPT_STYLE`, `KUBI_ALLOW_GUEST`, `KUBI_RATE_LIMIT_PER_MINUTE`.
 
 > **Tidak memakai layanan AI cloud gratis.** DeepSeek API berbayar. Ketentuan Gemini API gratis melarang penggunaannya di aplikasi untuk pengguna di bawah 18 tahun (siswa SMP). Penjelasannya ada di [docs/KUBI_AI_TUTOR.md](docs/KUBI_AI_TUTOR.md). Jika suatu saat memakai layanan berbayar, isi `AI_API_KEY` **hanya** di `backend/.env`, jangan di `frontend/.env` (nilai `VITE_*` ikut terbundel ke aplikasi).
 >
@@ -253,8 +253,8 @@ Web di GitHub Pages memakai HTTPS, sehingga backend juga harus HTTPS.
 ## Pengujian
 
 ```bash
-cd backend && .venv\Scripts\python -m pytest -q     # 121 test
-cd frontend && npm test && npm run build            # 60 test + build
+cd backend && .venv\Scripts\python -m pytest -q     # 124 test
+cd frontend && npm test && npm run build            # 62 test + build
 ```
 
 Status lengkap (termasuk apa yang **belum** diuji) ada di [docs/TESTING.md](docs/TESTING.md).

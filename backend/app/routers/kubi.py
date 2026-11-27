@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 from ..deps import current_user, get_auth, get_repo
-from ..services.kubi import KubiError, build_system_prompt
+from ..services.kubi import FEW_SHOT, OFF_TOPIC_REPLY, KubiError, build_system_prompt, is_math_related
 from .auth import _RateLimiter
 
 router = APIRouter(prefix="/api/kubi", tags=["kubi"])
@@ -80,7 +80,10 @@ def chat(body: ChatBody, request: Request):
             turns[-1]["content"] += "\n\n" + text
         else:
             turns.append({"role": m.role, "content": text})
-    payload = [{"role": "system", "content": system}] + turns
+    if settings.compact_prompt and not is_math_related(msgs[-1].content):
+        return {"reply": OFF_TOPIC_REPLY}
+    examples = FEW_SHOT if settings.compact_prompt else []
+    payload = [{"role": "system", "content": system}, *examples] + turns
     try:
         reply = client.complete(payload)
     except KubiError as exc:

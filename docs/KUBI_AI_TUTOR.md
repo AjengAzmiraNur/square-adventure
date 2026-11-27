@@ -14,6 +14,13 @@ KUBI punya dua mode, dan **keduanya gratis**:
 
 Aplikasi memilih mode secara otomatis. Jika `/api/health` melaporkan `"kubi": true`, KUBI memakai Mode AI. Jika server AI mati, sibuk, atau gagal di tengah percakapan, KUBI langsung beralih ke Mode Petunjuk. Label **Mode AI** atau **Mode Petunjuk** tampil di kepala panel.
 
+**Pembagian tugas saat Mode AI aktif.** Uji dengan model asli menunjukkan model lokal kecil tidak bisa dipercaya untuk memeriksa jawaban. Contohnya, jawaban salah "16" untuk suku ke-8 malah dinilai "Tepat!". Karena itu pembagiannya:
+- **Soal, pengecekan jawaban, dan topik inti** (pengertian, selisih, rumus, contoh sehari-hari) **selalu** dijawab Mode Petunjuk, yang pasti benar.
+- **AI hanya menjawab pertanyaan bebas** yang tidak dikenali Mode Petunjuk, misalnya "kenapa disebut persegi?" atau "aku sering lupa rumusnya".
+- **Penyaring topik di server:** pertanyaan yang jelas bukan matematika dibalas ramah tanpa memanggil model. Penyaring ini hanya aktif untuk model lokal.
+
+Pembagian ini ditentukan oleh `intent` pada `localReply()` dan `AI_INTENTS` di `KubiChat.jsx`.
+
 ### Mengapa bukan layanan AI cloud gratis?
 - **DeepSeek API** tidak punya paket gratis; harus mengisi saldo. Model DeepSeek gratis di OpenRouter juga sudah dihapus (2026).
 - **Gemini API (paket gratis)** dilarang dipakai di aplikasi yang ditujukan untuk pengguna di bawah 18 tahun. Selain itu, isi percakapan di paket gratis dipakai Google dan dapat dibaca peninjau manusia. Sumber: *Gemini API Additional Terms of Service*, efektif 23 Maret 2026.
@@ -72,7 +79,16 @@ Pilihan model untuk laptop RAM 8 GB:
 
 Model lokal kecil bisa salah hitung, jadi Mode Petunjuk tetap menjadi andalan untuk jawaban pasti.
 
-Untuk model lokal, backend memakai **prompt ringkas** (`COMPACT_PROMPT`, ±1.500 karakter) agar mudah diikuti model kecil dan muat di jendela konteks Ollama. Untuk layanan cloud dipakai prompt lengkap (`BASE_PROMPT`). Pengaturannya lewat `KUBI_PROMPT_STYLE=auto|ringkas|lengkap`.
+**Hasil uji dengan model asli** (`qwen2.5:3b`, laptop Ryzen 3 7320U, RAM 7,2 GB, 27 November 2026):
+
+| Hal | Hasil |
+|---|---|
+| Waktu jawab | ±20–35 dtk untuk pertanyaan pertama (memuat model), selanjutnya ±8–20 dtk |
+| Pertanyaan di luar materi | Ditolak ramah oleh penyaring (±2 dtk) ✅ |
+| Pertanyaan bebas | Ramah, singkat, berbahasa Indonesia, dan diakhiri pertanyaan. Namun isinya kadang kurang tepat atau janggal, misalnya penjelasan beda pola persegi dan segitiga ⚠️ |
+| Memeriksa jawaban | Tidak andal, karena itu diserahkan ke Mode Petunjuk ❌ |
+
+Untuk model lokal, backend juga memakai **contoh percakapan** (`FEW_SHOT`) dan *temperature* 0,3. Backend memakai **prompt ringkas** (`COMPACT_PROMPT`, ±1.500 karakter) agar mudah diikuti model kecil dan muat di jendela konteks Ollama. Untuk layanan cloud dipakai prompt lengkap (`BASE_PROMPT`). Pengaturannya lewat `KUBI_PROMPT_STYLE=auto|ringkas|lengkap`.
 
 Server AI lain yang kompatibel dengan OpenAI juga bisa dipakai dengan mengganti `AI_BASE_URL`, `AI_MODEL`, dan `AI_API_KEY`. Contohnya DeepSeek berbayar. Nama lama `DEEPSEEK_*` tetap diterima.
 
