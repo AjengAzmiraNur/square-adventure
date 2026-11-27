@@ -19,7 +19,6 @@ const STATUS_TEXT = {
   waking: 'KUBI sedang bersiap…',
   off: 'KUBI belum aktif di server. Minta guru mengisi GROQ_API_KEY di backend.',
   down: 'Server KUBI belum bisa dihubungi. Periksa internet, lalu coba lagi.',
-  nourl: 'Alamat server KUBI belum diatur. Isi di "Pengaturan Server" pada halaman masuk.',
   offline: 'Internet terputus. KUBI butuh internet untuk menjawab.',
 }
 
@@ -83,7 +82,7 @@ export default function KubiChat() {
 
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState(() => loadHistory(userId))
-  const [status, setStatus] = useState('waking') // waking | ready | off | down | nourl | offline
+  const [status, setStatus] = useState('waking') // waking | ready | off | down | offline
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')

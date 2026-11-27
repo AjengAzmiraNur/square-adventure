@@ -35,10 +35,10 @@ let lastReady = 0
 
 /**
  * Cek server KUBI (dan "panaskan" fungsi serverless Vercel agar pertanyaan pertama lebih cepat).
- * @returns {Promise<'ready'|'off'|'down'|'nourl'|'offline'>}
+ * API_URL '' = path relatif /api/... di domain yang sama (Vercel, laptop).
+ * @returns {Promise<'ready'|'off'|'down'|'offline'>}
  */
 export async function checkKubi({ timeoutMs = 30_000 } = {}) {
-  if (!API_URL) return 'nourl'
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'offline'
   if (Date.now() - lastReady < 5 * 60_000) return 'ready'
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
@@ -68,9 +68,6 @@ export function clearHistory(userId) {
 
 /** Kirim percakapan ke KUBI. messages: [{role:'user'|'assistant', content}] */
 export async function askKubi(messages, { page, name, signal } = {}) {
-  if (!API_URL) {
-    throw new ApiError('KUBI belum terhubung ke server. Atur alamat backend di "Pengaturan Server" pada halaman masuk.', 0)
-  }
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     throw new ApiError('Sepertinya internetmu terputus. Sambungkan lagi, lalu kirim ulang pertanyaanmu, ya.', 0)
   }

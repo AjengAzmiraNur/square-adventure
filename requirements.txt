@@ -1,0 +1,7 @@
+# Dependensi Python untuk fungsi Vercel api/index.py (backend FastAPI di /api/...).
+# Harus sama dengan backend/requirements.txt (kecuali uvicorn, yang tidak dipakai di Vercel).
+# Dicek otomatis oleh backend/tests/test_vercel_entry.py.
+fastapi==0.115.6
+httpx==0.28.1
+pydantic==2.14.3
+pydantic-settings==2.16.3

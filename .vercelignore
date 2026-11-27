@@ -1,0 +1,14 @@
+# Berkas yang tidak diunggah ke Vercel (proyek satu domain, Root Directory ./).
+# Rahasia — API key diisi di Environment Variables Vercel.
+**/.env
+**/.env.local
+# Lingkungan & hasil build lokal
+backend/.venv/
+**/__pycache__/
+**/.pytest_cache/
+frontend/node_modules/
+frontend/dist/
+# Tidak dibutuhkan untuk web
+frontend/android/
+*.apk
+MULAI-SQUARE-ADVENTURE.bat

@@ -35,9 +35,9 @@ jobs:
       - name: Test & build frontend
         working-directory: frontend
         env:
-          # Alamat backend (Vercel) yang dipanggil web & KUBI. Jika URL Vercel berbeda, buat
+          # Web utama ada di Vercel (satu domain). Salinan GitHub Pages memanggil backend Vercel ini; jika URL berbeda, buat
           # repository variable KUBI_API_URL: GitHub → Settings → Secrets and variables → Actions → Variables.
-          VITE_API_URL: ${{ vars.KUBI_API_URL || 'https://square-adventure-api.vercel.app' }}
+          VITE_API_URL: ${{ vars.KUBI_API_URL || 'https://square-adventure.vercel.app' }}
         run: |
           npm ci
           npm test

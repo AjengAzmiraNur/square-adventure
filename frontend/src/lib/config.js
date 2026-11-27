@@ -15,17 +15,14 @@ function readStored() {
 
 const stored = typeof localStorage !== 'undefined' ? readStored() : {}
 
-/** Alamat backend bawaan: jika halaman disajikan oleh backend FastAPI (mis.
- *  http://192.168.1.10:8000), gunakan alamat yang sama; saat `npm run dev`
- *  (port 5173) atau di aplikasi Android, pakai localhost:8000 sampai diatur. */
+/** Alamat backend bawaan.
+ *  '' = path relatif (/api/...) di domain yang sama: Vercel (frontend + backend satu domain),
+ *  laptop (backend FastAPI menyajikan tampilan di :8000), dan `npm run dev` (proxy Vite → :8000).
+ *  Aplikasi Android (Capacitor) tidak punya backend di domain yang sama → localhost:8000 sampai diatur. */
 function defaultApiUrl() {
-  if (typeof window === 'undefined') return 'http://localhost:8000'
-  const { protocol, port, origin, hostname } = window.location
-  const native = Boolean(window.Capacitor?.isNativePlatform?.())
-  // GitHub Pages hanya menyajikan tampilan; backend harus diatur di Pengaturan Server.
-  if (hostname.endsWith('github.io')) return ''
-  if (!native && /^https?:$/.test(protocol) && port !== '5173') return origin
-  return 'http://localhost:8000'
+  if (typeof window === 'undefined') return ''
+  if (window.Capacitor?.isNativePlatform?.()) return 'http://localhost:8000'
+  return ''
 }
 
 export const config = {
