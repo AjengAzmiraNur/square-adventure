@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { Award, FlaskConical, Gamepad2, Home, LogOut, Map, Menu, PenLine, ScrollText, Trophy, User, Users, X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { Logo, Spinner } from './ui'
+import KubiChat from './KubiChat'
 
 const MAIN_NAV = [
   { to: '/app', label: 'Beranda', icon: Home, end: true },
@@ -79,6 +80,8 @@ export default function AppShell() {
           <Outlet />
         </Suspense>
       </main>
+
+      <KubiChat />
 
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-navy-900/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Navigasi bawah">
         <div className="mx-auto grid max-w-md grid-cols-5">

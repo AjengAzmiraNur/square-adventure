@@ -46,11 +46,13 @@ Desain penyajiannya didasarkan pada hasil wawancara Cognitive Load (lihat [docs/
 | Gamifikasi | XP, 6 level petualang, bintang, 9 lencana, notifikasi |
 | Profil & Riwayat | Data pribadi, nilai, lencana, riwayat aktivitas dengan filter |
 | Data Siswa (guru) | Tambah siswa & kode, aktif/nonaktifkan |
+| **KUBI — AI tutor** | Chat dengan KUBI (DeepSeek) di semua halaman: petunjuk bertahap, cek jawaban, contoh soal; riwayat obrolan per pengguna; disembunyikan saat Final Challenge. Lihat [docs/KUBI_AI_TUTOR.md](docs/KUBI_AI_TUTOR.md) |
 
 ## Teknologi
 
 - **Frontend**: React 18 + Vite 5, Tailwind CSS 3, Lucide React, React Router, supabase-js, Three.js, SVG, CSS animation
-- **Backend**: Python + FastAPI (penilaian, XP, lencana, login kode, data guru)
+- **Backend**: Python + FastAPI (penilaian, XP, lencana, login kode, data guru, AI tutor KUBI)
+- **AI tutor**: DeepSeek Chat Completions API (`deepseek-chat`), dipanggil hanya dari backend
 - **Database & Auth**: Supabase (PostgreSQL + Supabase Auth) dengan Row Level Security
 - **Android**: Capacitor 6
 
@@ -59,7 +61,8 @@ Desain penyajiannya didasarkan pada hasil wawancara Cognitive Load (lihat [docs/
 ```
 Browser / Android (React)
    ├── baca data milik sendiri ──► Supabase (anon key + RLS)
-   └── login, jawab soal, main game ──► FastAPI ──► Supabase (service role, hanya di server)
+   ├── login, jawab soal, main game ──► FastAPI ──► Supabase (service role, hanya di server)
+   └── tanya KUBI ──────────────────► FastAPI ──► DeepSeek API (DEEPSEEK_API_KEY, hanya di server)
 ```
 
 - Kunci jawaban (`quiz_questions`) dan ronde permainan (`game_sessions`) **tidak dapat dibaca siswa** (RLS tanpa policy). Semua penilaian dilakukan di server.
@@ -73,6 +76,7 @@ Browser / Android (React)
 ├── README.md
 ├── docs/
 │   ├── COGNITIVE_LOAD.md        # hasil wawancara → keputusan desain
+│   ├── KUBI_AI_TUTOR.md         # chatbot KUBI: alur, keamanan, system prompt, status RMT
 │   └── TESTING.md               # panduan & status pengujian
 ├── supabase/
 │   ├── migrations/0001_square_adventure_schema.sql   # tabel, index, fungsi, RLS
@@ -85,13 +89,13 @@ Browser / Android (React)
 │   │   ├── config.py, deps.py
 │   │   ├── auth_provider.py     # Supabase Auth (GoTrue)
 │   │   ├── repository.py        # akses data Supabase (PostgREST)
-│   │   ├── content/             # bank soal & katalog (sumber seed)
-│   │   ├── services/            # grading, games, gamification, accounts
-│   │   └── routers/             # auth, lessons, quizzes, games, admin
+│   │   ├── content/             # bank soal & katalog (sumber seed), kubi_rmt.md (panduan RMT untuk KUBI)
+│   │   ├── services/            # grading, games, gamification, accounts, kubi (DeepSeek + system prompt)
+│   │   └── routers/             # auth, lessons, quizzes, games, admin, kubi
 │   ├── scripts/
 │   │   ├── generate_seed.py     # membuat supabase/seed.sql
 │   │   └── create_user.py       # membuat akun guru/siswa dari terminal
-│   └── tests/                   # 81 test pytest
+│   └── tests/                   # 116 test pytest
 └── frontend/
     ├── .env.example
     ├── capacitor.config.json
@@ -100,10 +104,10 @@ Browser / Android (React)
         ├── pages/               # Landing, Login, Dashboard, AdventureMap, Lesson, Laboratory,
         │                        # Training, Playground, GamePage, FinalChallenge, Achievements,
         │                        # Profile, History, TeacherStudents, NotFound
-        ├── components/          # AppShell, Kubi, SquareGrid, MapPath, quiz/, games/, lesson/, lab/
+        ├── components/          # AppShell, Kubi, KubiChat, SquareGrid, MapPath, quiz/, games/, lesson/, lab/
         ├── context/             # Auth, Progress, Toast
         ├── content/             # konten materi & info permainan
-        └── lib/                 # supabase, api, squares (matematika), levels
+        └── lib/                 # supabase, api, kubi (chat), squares (matematika), levels
 ```
 
 ---
@@ -174,7 +178,24 @@ Jalankan:
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Cek <http://localhost:8000/api/health> → `"configured": true`. Dokumentasi API: <http://localhost:8000/docs>.
+Cek <http://localhost:8000/api/health> → `"configured": true` (dan `"kubi": true` jika DeepSeek sudah diatur). Dokumentasi API: <http://localhost:8000/docs>.
+
+### 3b. Mengaktifkan AI tutor KUBI (DeepSeek)
+
+1. Buat API key di <https://platform.deepseek.com/api_keys> (akun DeepSeek perlu saldo).
+2. Buka `backend/.env` dan isi:
+   ```
+   DEEPSEEK_API_KEY=sk-xxxxxxxxxxxxxxxx
+   ```
+   Pengaturan lain (opsional): `DEEPSEEK_MODEL` (bawaan `deepseek-chat`), `KUBI_MAX_TOKENS`, `KUBI_TEMPERATURE`, `KUBI_ALLOW_GUEST` (`true` = Mode Tamu boleh memakai KUBI), `KUBI_RATE_LIMIT_PER_MINUTE`.
+3. Jalankan ulang backend, lalu cek `/api/health` → `"kubi": true`.
+4. Di aplikasi, tekan tombol **Tanya KUBI** di pojok kanan bawah.
+
+> API key DeepSeek **hanya** ditaruh di `backend/.env` (atau *environment variable* di Render). Jangan menaruhnya di `frontend/.env`, karena semua nilai `VITE_*` ikut terbundel ke aplikasi dan bisa dilihat siapa pun. `.env` sudah ada di `.gitignore`.
+>
+> KUBI butuh backend yang berjalan. Di web GitHub Pages / Mode Tamu, isi alamat backend HTTPS di *Pengaturan Server*; tanpa itu KUBI menampilkan pesan bahwa server belum terhubung, sementara fitur lain tetap berjalan.
+>
+> Panduan model RMT untuk KUBI diisi di `backend/app/content/kubi_rmt.md` (saat ini kosong karena dokumen RMT belum tersedia — lihat [docs/KUBI_AI_TUTOR.md](docs/KUBI_AI_TUTOR.md)).
 
 ### 4. Membuat akun guru dan siswa
 
@@ -185,6 +206,13 @@ python -m scripts.create_user --name "Ajeng" --class 9A --code SA-9A-001
 ```
 
 Setelah ada akun guru, siswa lain bisa ditambahkan dari aplikasi: login dengan kode guru → menu ☰ → **Data Siswa**. Kode: 4–20 karakter (huruf kapital, angka, `-`); jika dikosongkan dibuat otomatis (mis. `SA-7KQ2MX`).
+
+### Menjalankan di VS Code
+
+1. Buka folder proyek di VS Code → **Terminal → New Terminal**.
+2. Terminal 1 (backend): `cd backend`, aktifkan venv (`.venv\Scripts\activate`), lalu `uvicorn app.main:app --reload --host 0.0.0.0 --port 8000`.
+3. Terminal 2 (frontend, butuh Node.js 20+): `cd frontend`, lalu `npm install` (sekali) dan `npm run dev` → buka <http://localhost:5173>.
+4. Masuk (kode siswa atau Mode Tamu) → tombol **Tanya KUBI**.
 
 ### 5. Frontend (laptop)
 
@@ -222,7 +250,7 @@ Untuk rilis Play Store gunakan **Build → Generate Signed App Bundle** di Andro
 Web di GitHub Pages memakai HTTPS, sehingga backend juga harus HTTPS.
 
 1. Masuk ke <https://render.com> dengan akun GitHub → **New → Blueprint** → pilih repo `square-adventure`.
-2. Render membaca `render.yaml`. Isi `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, dan `STUDENT_PASSWORD_SECRET` (sama persis dengan `backend/.env` di laptop agar akun siswa tetap bisa login).
+2. Render membaca `render.yaml`. Isi `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, dan `STUDENT_PASSWORD_SECRET` (sama persis dengan `backend/.env` di laptop agar akun siswa tetap bisa login), serta `DEEPSEEK_API_KEY` untuk KUBI.
 3. Setelah aktif, buka `https://<nama-service>.onrender.com/api/health` → `"configured": true`.
 4. Buka web aplikasi → *Pengaturan Server* → isi alamat backend `https://<nama-service>.onrender.com` → **Tes koneksi** → **Simpan**.
 
@@ -231,15 +259,16 @@ Web di GitHub Pages memakai HTTPS, sehingga backend juga harus HTTPS.
 ## Pengujian
 
 ```bash
-cd backend && .venv\Scripts\python -m pytest -q     # 81 test
-cd frontend && npm test && npm run build            # 32 test + build
+cd backend && .venv\Scripts\python -m pytest -q     # 116 test
+cd frontend && npm test && npm run build            # 44 test + build
 ```
 
 Status lengkap (termasuk apa yang **belum** diuji) ada di [docs/TESTING.md](docs/TESTING.md).
 
 ## Keamanan
 
-- Service role key hanya di `backend/.env`; frontend hanya memakai anon key.
+- Service role key dan `DEEPSEEK_API_KEY` hanya di `backend/.env`; frontend hanya memakai anon key.
+- System prompt KUBI disusun di server; frontend tidak dapat mengirim pesan berperan `system`.
 - RLS aktif di semua tabel; siswa hanya dapat membaca baris miliknya.
 - Kunci jawaban & ronde permainan hanya dapat dibaca backend.
 - Validasi input di frontend dan backend; rate limit login; penilaian & XP di server.

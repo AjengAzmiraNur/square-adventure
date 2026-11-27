@@ -12,6 +12,7 @@ import { AdventureQuest, CompletePattern, FormulaChallenge, NextNumber, SquareHu
 import QuestionView from './components/quiz/QuestionView'
 import { ReviewList } from './components/quiz/ResultView'
 import { ILLUSTRATIONS } from './components/lesson/Illustrations'
+import KubiChat, { KubiMessage } from './components/KubiChat'
 
 const wrap = (el) =>
   renderToString(
@@ -90,5 +91,17 @@ describe('render permainan', () => {
   it('Adventure Quest', () => {
     const s = { ...base, rounds: [{ index: 0, kind: 'number', points: 20, gate: 'Gerbang Desa Ubin', story: 'Cerita', question: 'Berapa?', unit: 'ubin' }] }
     expect(wrap(<AdventureQuest session={s} actions={actions} />)).toContain('Gerbang Desa Ubin')
+  })
+})
+
+describe('chatbot KUBI', () => {
+  it('jawaban KUBI dirender sebagai teks aman', () => {
+    const html = renderToString(<KubiMessage text={'Coba **lihat polanya**\n\n1. n = 3\n2. <script>x</script>'} />)
+    expect(html).toContain('<strong')
+    expect(html).toContain('<ol')
+    expect(html).not.toContain('<script>')
+  })
+  it('tidak tampil saat belum masuk', () => {
+    expect(wrap(<KubiChat />)).not.toContain('Tanya KUBI')
   })
 })

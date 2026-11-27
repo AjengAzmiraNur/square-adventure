@@ -4,7 +4,8 @@ Tugas backend:
 - login kode siswa → sesi Supabase Auth resmi,
 - penilaian latihan/evaluasi/permainan di server (kunci jawaban tidak dikirim ke browser),
 - pemberian XP, level, bintang, dan lencana (tidak bisa dimanipulasi dari frontend),
-- pengelolaan data siswa oleh guru.
+- pengelolaan data siswa oleh guru,
+- AI tutor KUBI (DeepSeek); API key hanya berada di server.
 """
 
 from __future__ import annotations
@@ -19,12 +20,12 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import Settings, get_settings
 from .repository import RepositoryError
-from .routers import admin, auth, games, lessons, quizzes
+from .routers import admin, auth, games, kubi, lessons, quizzes
 
 log = logging.getLogger("square_adventure")
 
 
-def create_app(settings: Settings | None = None, *, repo=None, auth_provider=None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, repo=None, auth_provider=None, kubi_client=None) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(title="SQUARE ADVENTURE API", version="1.0.0")
     app.state.settings = settings
@@ -41,6 +42,15 @@ def create_app(settings: Settings | None = None, *, repo=None, auth_provider=Non
     app.state.repo = repo
     app.state.auth = auth_provider
 
+    # AI tutor KUBI (DeepSeek). Bekerja juga tanpa Supabase (untuk Mode Tamu).
+    if kubi_client is None and settings.is_kubi_configured:
+        from .services.kubi import DeepSeekClient
+
+        kubi_client = DeepSeekClient.from_settings(settings)
+    elif kubi_client is None:
+        log.warning("DEEPSEEK_API_KEY belum diisi: chatbot KUBI akan mengembalikan 503.")
+    app.state.kubi = kubi_client
+
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_credentials=False,
                        allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
                        allow_headers=["Authorization", "Content-Type"])
@@ -52,9 +62,10 @@ def create_app(settings: Settings | None = None, *, repo=None, auth_provider=Non
 
     @app.get("/api/health")
     def health():
-        return {"status": "ok", "app": "SQUARE ADVENTURE", "configured": app.state.repo is not None}
+        return {"status": "ok", "app": "SQUARE ADVENTURE", "configured": app.state.repo is not None,
+                "kubi": app.state.kubi is not None}
 
-    for r in (auth.router, lessons.router, quizzes.router, games.router, admin.router):
+    for r in (auth.router, lessons.router, quizzes.router, games.router, admin.router, kubi.router):
         app.include_router(r)
 
     # Sajikan hasil build frontend (frontend/dist) dari server yang sama, sehingga

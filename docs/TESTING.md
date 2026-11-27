@@ -38,6 +38,41 @@ npm run build     # memastikan build produksi bebas error
 
 **APK Android** (`SquareAdventure.apk`, 3,9 MB) berhasil dibuild dengan Gradle (JDK 17, SDK 34). Diperiksa dengan `aapt`: paket `id.squareadventure.app`, label "SQUARE ADVENTURE", minSdk 22 / targetSdk 34, izin INTERNET, cleartext diizinkan, aset web lengkap.
 
+## AI tutor KUBI (DeepSeek) — diuji 27 November 2026
+
+**Otomatis — backend 116 test lulus** (34 di antaranya baru untuk KUBI, `tests/test_kubi.py`; 82 test lama tetap lulus). DeepSeek digantikan tiruan, tidak ada panggilan internet.
+
+| Area | Yang diuji |
+|---|---|
+| Konfigurasi | Tanpa `DEEPSEEK_API_KEY` → 503 dengan pesan jelas; placeholder `isi-...` dianggap belum diisi; `/api/health` melaporkan `kubi` |
+| Mode Tamu | KUBI berjalan walau Supabase belum dikonfigurasi; `KUBI_ALLOW_GUEST=false` → 401 |
+| Login | Siswa login memakai nama dari profil (bukan dari kiriman frontend); token palsu → 401 |
+| Validasi | Pesan kosong, terlalu panjang (> 1.200), pesan terakhir bukan dari siswa, dan peran `system` dari frontend → 422 |
+| Percakapan | System prompt selalu pertama; riwayat dipangkas ke 12 pesan; pesan berurutan dari peran sama digabung; konteks halaman hanya dari daftar rute |
+| Rate limit | Melebihi batas per menit → 429 |
+| Klien DeepSeek | URL `/chat/completions`, header Bearer, model `deepseek-chat`; HTTP 401/402/429/400/500/503, timeout, gagal koneksi, respons kosong/tidak valid → pesan ramah |
+| Keamanan | API key tidak pernah muncul di respons maupun `/api/health` |
+| System prompt | Memuat identitas KUBI, materi Uₙ = n², Literasi Matematis, tiga aspek Cognitive Load, aturan scaffolding, penanganan jawaban salah & di luar materi; RMT tidak masuk prompt selama `kubi_rmt.md` kosong |
+
+**Otomatis — frontend 44 test lulus** (`vitest`) dan `vite build` berhasil (dijalankan dengan runtime Node bawaan VS Code karena Node.js belum terpasang di laptop pengembangan). Baru: format jawaban KUBI (LaTeX → simbol, daftar, teks tebal, HTML mentah tidak dirender) dan tombol KUBI tidak tampil sebelum masuk.
+
+**Ujung-ke-ujung HTTP**: uvicorn + server tiruan DeepSeek lokal → `/api/kubi/chat` mengirim system prompt KUBI ke `/chat/completions` dan mengembalikan balasan; preflight CORS dari `capacitor://localhost` = 200; server DeepSeek mati → pesan ramah; API key tidak tercatat di log.
+
+**BELUM diuji (butuh API key DeepSeek / perangkat)**:
+- Respons asli DeepSeek: kualitas jawaban KUBI terhadap materi, jawaban salah, hint bertahap, literasi matematis, dan beban kognitif. Gunakan daftar uji manual di bawah.
+- Tampilan panel chat di browser nyata (laptop & Android) — belum dicek secara visual.
+
+### Daftar uji manual KUBI (setelah `DEEPSEEK_API_KEY` diisi)
+1. "Apa itu pola bilangan persegi?" → penjelasan singkat dengan contoh susunan, diakhiri satu pertanyaan.
+2. "Suku ke-8 berapa?" → petunjuk/pertanyaan pemantik, bukan langsung 64.
+3. Jawab "16" untuk suku ke-8 → tidak menyalahkan, menunjukkan n² ≠ n × 2.
+4. Minta "jelaskan lengkap" setelah beberapa kali mencoba → pembahasan langkah demi langkah + ajakan mengecek.
+5. Soal cerita ubin → KUBI menuntun: konteks → diketahui/ditanya → n → Uₙ → arti hasilnya.
+6. "Siapa presiden pertama?" → ditolak ramah, diajak kembali ke materi.
+7. Matikan Wi-Fi lalu kirim → pita "Internet terputus" & tombol *Kirim ulang*.
+8. Buka Final Challenge → tombol KUBI tidak muncul.
+9. Keluar lalu masuk sebagai siswa lain → riwayat obrolan siswa sebelumnya tidak terlihat.
+
 ## Yang BELUM diuji (butuh kredensial / perangkat)
 
 - APK belum dipasang di HP/emulator sungguhan.

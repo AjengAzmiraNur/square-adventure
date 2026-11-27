@@ -18,6 +18,23 @@ class Settings(BaseSettings):
     cors_origins: str = "https://ajengazmiranur.github.io,http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,capacitor://localhost,http://localhost,https://localhost"
     login_rate_limit_per_minute: int = 10
 
+    # AI tutor KUBI (DeepSeek). API key RAHASIA — hanya di backend/.env atau secret hosting.
+    deepseek_api_key: str = ""
+    deepseek_base_url: str = "https://api.deepseek.com"
+    deepseek_model: str = "deepseek-chat"
+    deepseek_timeout_seconds: float = 45.0
+    kubi_max_tokens: int = 700
+    kubi_temperature: float = 0.6
+    # Izinkan pengguna Mode Tamu (tanpa login) memakai KUBI. Tetap dibatasi rate limit per IP.
+    kubi_allow_guest: bool = True
+    kubi_rate_limit_per_minute: int = 12
+
+    @property
+    def is_kubi_configured(self) -> bool:
+        key = self.deepseek_api_key.strip()
+        # Placeholder dari .env.example ("isi-...") dianggap belum diisi.
+        return bool(key) and not key.lower().startswith("isi-")
+
     @property
     def is_configured(self) -> bool:
         return all([self.supabase_url, self.supabase_anon_key,
