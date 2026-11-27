@@ -21,3 +21,6 @@ frontend/android/capacitor-cordova-android-plugins/build/
 
 # APK dibagikan lewat GitHub Releases
 *.apk
+
+# Vercel CLI (tautan proyek lokal)
+.vercel/

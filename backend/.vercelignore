@@ -1,0 +1,15 @@
+# Berkas yang TIDAK diunggah ke Vercel saat deploy dari laptop.
+# Rahasia (API key diisi lewat Environment Variables Vercel, bukan file .env)
+.env
+.env.*
+!.env.example
+# Lingkungan & cache lokal
+.venv/
+__pycache__/
+.pytest_cache/
+# Tidak dibutuhkan di server
+tests/
+scripts/
+requirements-dev.txt
+pytest.ini
+.vercel/
