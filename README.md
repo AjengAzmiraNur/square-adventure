@@ -19,9 +19,9 @@
 | Terlihat guru (menu Data Siswa) | ❌ | ✅ |
 | Penilaian anti-curang di server | ❌ (dinilai di browser) | ✅ |
 
-Buka link web → **Main sebagai Tamu** → ketik nama → mulai. Tidak perlu memasukkan link Supabase.
+Buka **https://square-adventure.vercel.app** → **Main sebagai Tamu** → ketik nama → mulai. Tidak perlu memasukkan link Supabase. KUBI (AI tutor) langsung aktif.
 
-Untuk Akun siswa, backend FastAPI perlu berjalan di alamat **HTTPS** (mis. Vercel, gratis), lalu alamatnya diisi di *Pengaturan Server* pada halaman masuk. Lihat [Deploy backend](#7-deploy-ke-vercel-satu-link-web--kubi-gratis). Web aplikasi diperbarui otomatis oleh GitHub Actions setiap ada commit ke `main`.
+Untuk Akun siswa, isi kredensial Supabase di *Environment Variables* proyek Vercel (lihat [langkah 7](#7-deploy-ke-vercel-satu-link-web--kubi-gratis)); web dan backend sudah satu domain, jadi tidak perlu mengatur alamat server. Setiap commit ke `main` otomatis membangun ulang web di Vercel (dan salinan GitHub Pages lewat GitHub Actions).
 
 > Bank soal Mode Tamu (`frontend/src/content/generated/content.json`) diekspor dari `backend/app/content` dengan `python -m scripts.export_content`; test backend memastikan keduanya selalu sama.
 
@@ -75,6 +75,10 @@ Browser / Android (React)
 ```
 .
 ├── README.md
+├── vercel.json                  # Vercel satu domain: build frontend + /api/... → api/index.py
+├── requirements.txt             # dependensi Python fungsi Vercel (sama dengan backend/requirements.txt)
+├── api/
+│   └── index.py                 # titik masuk Vercel → FastAPI backend/app
 ├── docs/
 │   ├── COGNITIVE_LOAD.md        # hasil wawancara → keputusan desain
 │   ├── KUBI_AI_TUTOR.md         # chatbot KUBI: alur, keamanan, system prompt, status RMT

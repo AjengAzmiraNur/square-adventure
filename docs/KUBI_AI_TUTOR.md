@@ -40,6 +40,7 @@ Per model kira-kira 30 permintaan/menit, ±8.000 token/menit, dan ±1.000 permin
 | System prompt, klien AI (Groq + cadangan) | `backend/app/services/kubi.py` |
 | Endpoint `POST /api/kubi/chat` | `backend/app/routers/kubi.py` |
 | Konfigurasi (`GROQ_API_KEY`, `AI_MODEL`, `AI_FALLBACK_MODEL`, `KUBI_*`) | `backend/app/config.py`, `backend/.env.example` |
+| Deploy Vercel satu domain (web + `/api`) | `vercel.json`, `api/index.py`, `requirements.txt` (folder utama) |
 | Panduan RMT (dimuat ke prompt bila diisi) | `backend/app/content/kubi_rmt.md` |
 | Test | `backend/tests/test_kubi.py`, `frontend/src/lib/kubi.test.js`, `frontend/src/smoke.test.jsx` |
 

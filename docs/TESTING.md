@@ -40,7 +40,7 @@ npm run build     # memastikan build produksi bebas error
 
 ## KUBI (AI tutor, Groq) — diuji 27 November 2026
 
-**Otomatis — backend 132 test lulus**: 82 test lama tetap lulus, ditambah 50 test KUBI di `tests/test_kubi.py`. Groq digantikan tiruan; tidak ada panggilan internet.
+**Otomatis — backend 136 test lulus**: 82 test lama tetap lulus, ditambah 51 test KUBI di `tests/test_kubi.py` dan 3 test titik masuk Vercel di `tests/test_vercel_entry.py`. Groq digantikan tiruan; tidak ada panggilan internet.
 
 | Area | Yang diuji |
 |---|---|
@@ -52,18 +52,21 @@ npm run build     # memastikan build produksi bebas error
 | Pemetaan error | HTTP 401/402/403/404/429/400/500/503, timeout, gagal koneksi, respons kosong/tidak valid → pesan ramah |
 | System prompt | Memuat identitas KUBI, materi, Literasi Matematis, Cognitive Load, scaffolding, penanganan jawaban salah & di luar materi; RMT tidak masuk prompt selama `kubi_rmt.md` kosong |
 
-**Otomatis — frontend 44 test lulus** (`vitest`) dan `vite build` berhasil, baik tanpa maupun dengan `VITE_API_URL` backend online. Test dijalankan dengan runtime Node bawaan VS Code karena Node.js belum terpasang.
+**Otomatis — frontend 44 test lulus** (`vitest`) dan `vite build` berhasil, baik tanpa maupun dengan `VITE_API_URL` backend online. Test dijalankan dengan Node.js portabel di laptop pengembangan.
 
 **Groq asli (API key pengembang, backend di laptop)**: 7 skenario (konsep, suku ke-n, jawaban salah, jawaban benar, soal cerita, di luar materi, minta jawaban langsung) semuanya lulus, ±3 dtk per jawaban. Model cadangan otomatis terbukti bekerja saat batas token per menit tercapai. Rincian ada di `docs/KUBI_AI_TUTOR.md`.
 
 **Simulasi Vercel**: salinan bersih backend (tanpa `.env`), `VERCEL=1`, key lewat environment variable → `/api/health` `kubi: true`, CORS GitHub Pages 200, jawaban Groq asli berupa petunjuk.
 
-**BELUM diuji (butuh deploy Vercel)**:
-- Deploy Vercel sungguhan dan akses dari GitHub Pages/HP.
+**Deploy Vercel sungguhan (28 November 2026)** di **https://square-adventure.vercel.app**:
+- Preview dari branch uji: web (`/`) dan API (`/api/health`) di satu domain → OK.
+- Produksi: `/` → 200 (SQUARE ADVENTURE), bundle JS → 200, `/api/health` → `kubi: true`, `POST /api/kubi/chat` tanpa token (Mode Tamu) → jawaban Groq asli, CORS dari salinan GitHub Pages → 200.
+
+**BELUM diuji**:
 - Tampilan panel chat di browser nyata (laptop & Android).
 
-### Daftar uji manual KUBI (setelah `GROQ_API_KEY` diisi & backend Vercel aktif)
-1. Buka web GitHub Pages di HP → Mode Tamu → **Tanya KUBI** → "KUBI sedang bersiap…" sebentar, lalu hilang.
+### Daftar uji manual KUBI
+1. Buka https://square-adventure.vercel.app di HP → Mode Tamu → **Tanya KUBI** → "KUBI sedang bersiap…" sebentar, lalu hilang.
 2. "Apa itu pola bilangan persegi?" → penjelasan singkat dengan contoh, diakhiri satu pertanyaan.
 3. "Suku ke-8 berapa?" → petunjuk, bukan langsung 64. Jawab "16" → tidak menyalahkan, menjelaskan n² ≠ n × 2.
 4. Soal cerita ubin → KUBI menuntun: konteks → diketahui/ditanya → n → Uₙ → arti hasilnya.
