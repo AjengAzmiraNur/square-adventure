@@ -38,40 +38,50 @@ npm run build     # memastikan build produksi bebas error
 
 **APK Android** (`SquareAdventure.apk`, 3,9 MB) berhasil dibuild dengan Gradle (JDK 17, SDK 34). Diperiksa dengan `aapt`: paket `id.squareadventure.app`, label "SQUARE ADVENTURE", minSdk 22 / targetSdk 34, izin INTERNET, cleartext diizinkan, aset web lengkap.
 
-## AI tutor KUBI (DeepSeek) — diuji 27 November 2026
+## KUBI (Mode Petunjuk & Mode AI) — diuji 27 November 2026
 
-**Otomatis — backend 116 test lulus** (34 di antaranya baru untuk KUBI, `tests/test_kubi.py`; 82 test lama tetap lulus). DeepSeek digantikan tiruan, tidak ada panggilan internet.
+**Otomatis — backend 121 test lulus**: 82 test lama tetap lulus, ditambah 39 test KUBI di `tests/test_kubi.py`. Server AI digantikan tiruan; tidak ada panggilan internet.
 
 | Area | Yang diuji |
 |---|---|
-| Konfigurasi | Tanpa `DEEPSEEK_API_KEY` → 503 dengan pesan jelas; placeholder `isi-...` dianggap belum diisi; `/api/health` melaporkan `kubi` |
-| Mode Tamu | KUBI berjalan walau Supabase belum dikonfigurasi; `KUBI_ALLOW_GUEST=false` → 401 |
-| Login | Siswa login memakai nama dari profil (bukan dari kiriman frontend); token palsu → 401 |
-| Validasi | Pesan kosong, terlalu panjang (> 1.200), pesan terakhir bukan dari siswa, dan peran `system` dari frontend → 422 |
-| Percakapan | System prompt selalu pertama; riwayat dipangkas ke 12 pesan; pesan berurutan dari peran sama digabung; konteks halaman hanya dari daftar rute |
-| Rate limit | Melebihi batas per menit → 429 |
-| Klien DeepSeek | URL `/chat/completions`, header Bearer, model `deepseek-chat`; HTTP 401/402/429/400/500/503, timeout, gagal koneksi, respons kosong/tidak valid → pesan ramah |
-| Keamanan | API key tidak pernah muncul di respons maupun `/api/health` |
-| System prompt | Memuat identitas KUBI, materi Uₙ = n², Literasi Matematis, tiga aspek Cognitive Load, aturan scaffolding, penanganan jawaban salah & di luar materi; RMT tidak masuk prompt selama `kubi_rmt.md` kosong |
+| Konfigurasi | Tanpa `AI_BASE_URL` → Mode AI nonaktif (503, `/api/health` → `kubi: false`); Ollama lokal aktif tanpa API key; layanan cloud wajib API key; placeholder `isi-...` diabaikan; nama lama `DEEPSEEK_*` tetap diterima |
+| Ollama | URL `…/v1/chat/completions`, tanpa header Authorization, prompt ringkas; tag `<think>` dibuang; Ollama mati → 503 dengan pesan jelas; model belum diunduh → saran `ollama pull` |
+| Mode Tamu & login | Mode AI jalan tanpa Supabase; `KUBI_ALLOW_GUEST=false` → 401; nama siswa login diambil dari profil; token palsu → 401 |
+| Validasi & keamanan | Pesan kosong/terlalu panjang/bukan dari siswa, dan peran `system` dari frontend → 422; riwayat dipangkas 12 pesan; rate limit 429; API key tidak pernah muncul di respons |
+| Pemetaan error | HTTP 401/402/403/429/400/500/503, timeout, gagal koneksi, respons kosong/tidak valid → pesan ramah |
+| System prompt | Prompt lengkap & ringkas memuat identitas KUBI, materi, Literasi Matematis, Cognitive Load, scaffolding, penanganan jawaban salah & di luar materi; RMT tidak masuk prompt selama `kubi_rmt.md` kosong |
 
-**Otomatis — frontend 44 test lulus** (`vitest`) dan `vite build` berhasil (dijalankan dengan runtime Node bawaan VS Code karena Node.js belum terpasang di laptop pengembangan). Baru: format jawaban KUBI (LaTeX → simbol, daftar, teks tebal, HTML mentah tidak dirender) dan tombol KUBI tidak tampil sebelum masuk.
+**Otomatis — frontend 60 test lulus** (`vitest`) dan `vite build` berhasil. Test dijalankan dengan runtime Node bawaan VS Code karena Node.js belum terpasang. Ada 16 test Mode Petunjuk (`kubiLocal.test.js`):
+- tidak langsung memberi jawaban akhir;
+- diagnosis n × 2 dan suku yang bergeser satu;
+- pembahasan lengkap setelah 3 kali salah;
+- alur soal cerita konteks → n → hitung → interpretasi;
+- suku ke berapa, bilangan yang bukan persegi, suku berikutnya, selisih, menemukan rumus, pertanyaan di luar materi;
+- kunci jawaban 200 soal acak dicek ulang.
 
-**Ujung-ke-ujung HTTP**: uvicorn + server tiruan DeepSeek lokal → `/api/kubi/chat` mengirim system prompt KUBI ke `/chat/completions` dan mengembalikan balasan; preflight CORS dari `capacitor://localhost` = 200; server DeepSeek mati → pesan ramah; API key tidak tercatat di log.
+**Ujung-ke-ujung HTTP**:
+- uvicorn + server tiruan bergaya Ollama: `/api/health` → `kubi: true`, jawaban tanpa `<think>`, tanpa API key;
+- Ollama dimatikan → 503, yang memicu Mode Petunjuk di aplikasi;
+- tanpa konfigurasi AI → `kubi: false`.
 
-**BELUM diuji (butuh API key DeepSeek / perangkat)**:
-- Respons asli DeepSeek: kualitas jawaban KUBI terhadap materi, jawaban salah, hint bertahap, literasi matematis, dan beban kognitif. Gunakan daftar uji manual di bawah.
-- Tampilan panel chat di browser nyata (laptop & Android) — belum dicek secara visual.
+**BELUM diuji**:
+- Ollama sungguhan dan kualitas jawaban model lokal (Ollama belum terpasang di laptop pengembangan).
+- Tampilan panel chat di browser nyata (laptop & Android), termasuk perpindahan otomatis Mode AI → Mode Petunjuk.
 
-### Daftar uji manual KUBI (setelah `DEEPSEEK_API_KEY` diisi)
-1. "Apa itu pola bilangan persegi?" → penjelasan singkat dengan contoh susunan, diakhiri satu pertanyaan.
-2. "Suku ke-8 berapa?" → petunjuk/pertanyaan pemantik, bukan langsung 64.
-3. Jawab "16" untuk suku ke-8 → tidak menyalahkan, menunjukkan n² ≠ n × 2.
-4. Minta "jelaskan lengkap" setelah beberapa kali mencoba → pembahasan langkah demi langkah + ajakan mengecek.
-5. Soal cerita ubin → KUBI menuntun: konteks → diketahui/ditanya → n → Uₙ → arti hasilnya.
-6. "Siapa presiden pertama?" → ditolak ramah, diajak kembali ke materi.
-7. Matikan Wi-Fi lalu kirim → pita "Internet terputus" & tombol *Kirim ulang*.
-8. Buka Final Challenge → tombol KUBI tidak muncul.
-9. Keluar lalu masuk sebagai siswa lain → riwayat obrolan siswa sebelumnya tidak terlihat.
+### Daftar uji manual KUBI
+Mode Petunjuk (tanpa pengaturan apa pun):
+1. "Suku ke-8 berapa?" → petunjuk, tidak langsung 64. Jawab "16" → penjelasan n × 2. Jawab "64" → apresiasi.
+2. Tombol **Beri aku soal latihan** dan **Soal cerita, dong** → soal baru dengan tombol *Minta petunjuk* / *Jelaskan lengkap*.
+3. Matikan Wi-Fi → pita "Internet terputus", KUBI tetap menjawab.
+
+Mode AI (setelah Ollama + `AI_BASE_URL` diisi):
+4. Label **Mode AI**. Tanya "Apa itu pola bilangan persegi?" → jawaban singkat + satu pertanyaan.
+5. Jawab salah → tidak menyalahkan. Pertanyaan bukan matematika → ditolak ramah.
+6. Tutup Ollama lalu bertanya → KUBI menjawab dengan Mode Petunjuk dan ada keterangannya.
+
+Umum:
+7. Buka Final Challenge → tombol KUBI tidak muncul.
+8. Keluar, lalu masuk sebagai siswa lain → riwayat obrolan siswa sebelumnya tidak terlihat.
 
 ## Yang BELUM diuji (butuh kredensial / perangkat)
 

@@ -1,10 +1,14 @@
 from functools import lru_cache
+from urllib.parse import urlparse
+
+from pydantic import AliasChoices, Field
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore",
+                                      populate_by_name=True)
 
     supabase_url: str = ""
     supabase_anon_key: str = ""
@@ -18,22 +22,44 @@ class Settings(BaseSettings):
     cors_origins: str = "https://ajengazmiranur.github.io,http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,capacitor://localhost,http://localhost,https://localhost"
     login_rate_limit_per_minute: int = 10
 
-    # AI tutor KUBI (DeepSeek). API key RAHASIA — hanya di backend/.env atau secret hosting.
-    deepseek_api_key: str = ""
-    deepseek_base_url: str = "https://api.deepseek.com"
-    deepseek_model: str = "deepseek-chat"
-    deepseek_timeout_seconds: float = 45.0
+    # ==== Mode AI KUBI (opsional) ====
+    # Server AI apa pun yang kompatibel dengan OpenAI Chat Completions:
+    #   - Ollama di laptop (GRATIS, data tidak keluar dari laptop): AI_BASE_URL=http://localhost:11434/v1
+    #   - DeepSeek (berbayar): AI_BASE_URL=https://api.deepseek.com
+    # Jika AI_BASE_URL kosong, KUBI tetap berjalan dalam Mode Petunjuk (tanpa AI) di aplikasi.
+    # Nama lama DEEPSEEK_* tetap diterima.
+    ai_base_url: str = Field("", validation_alias=AliasChoices("AI_BASE_URL", "DEEPSEEK_BASE_URL"))
+    ai_model: str = Field("", validation_alias=AliasChoices("AI_MODEL", "DEEPSEEK_MODEL"))
+    # RAHASIA (hanya untuk layanan cloud). Ollama lokal tidak memerlukan API key.
+    ai_api_key: str = Field("", validation_alias=AliasChoices("AI_API_KEY", "DEEPSEEK_API_KEY"))
+    ai_timeout_seconds: float = Field(120.0, validation_alias=AliasChoices("AI_TIMEOUT_SECONDS", "DEEPSEEK_TIMEOUT_SECONDS"))
     kubi_max_tokens: int = 700
     kubi_temperature: float = 0.6
+    # auto = prompt ringkas untuk model lokal kecil, lengkap untuk layanan cloud.
+    kubi_prompt_style: str = "auto"
     # Izinkan pengguna Mode Tamu (tanpa login) memakai KUBI. Tetap dibatasi rate limit per IP.
     kubi_allow_guest: bool = True
     kubi_rate_limit_per_minute: int = 12
 
     @property
+    def is_local_ai(self) -> bool:
+        host = (urlparse(self.ai_base_url.strip()).hostname or "").lower()
+        return host in {"localhost", "127.0.0.1", "::1", "0.0.0.0", "host.docker.internal"}
+
+    @property
     def is_kubi_configured(self) -> bool:
-        key = self.deepseek_api_key.strip()
+        if not (self.ai_base_url.strip() and self.ai_model.strip()):
+            return False
+        if self.is_local_ai:
+            return True
+        key = self.ai_api_key.strip()
         # Placeholder dari .env.example ("isi-...") dianggap belum diisi.
         return bool(key) and not key.lower().startswith("isi-")
+
+    @property
+    def compact_prompt(self) -> bool:
+        style = self.kubi_prompt_style.strip().lower()
+        return style == "ringkas" or (style == "auto" and self.is_local_ai)
 
     @property
     def is_configured(self) -> bool:

@@ -5,7 +5,7 @@ Tugas backend:
 - penilaian latihan/evaluasi/permainan di server (kunci jawaban tidak dikirim ke browser),
 - pemberian XP, level, bintang, dan lencana (tidak bisa dimanipulasi dari frontend),
 - pengelolaan data siswa oleh guru,
-- AI tutor KUBI (DeepSeek); API key hanya berada di server.
+- Mode AI KUBI (Ollama lokal / server AI kompatibel OpenAI); API key (jika ada) hanya di server.
 """
 
 from __future__ import annotations
@@ -42,13 +42,13 @@ def create_app(settings: Settings | None = None, *, repo=None, auth_provider=Non
     app.state.repo = repo
     app.state.auth = auth_provider
 
-    # AI tutor KUBI (DeepSeek). Bekerja juga tanpa Supabase (untuk Mode Tamu).
+    # Mode AI KUBI (opsional). Bekerja juga tanpa Supabase (untuk Mode Tamu).
     if kubi_client is None and settings.is_kubi_configured:
-        from .services.kubi import DeepSeekClient
+        from .services.kubi import ChatClient
 
-        kubi_client = DeepSeekClient.from_settings(settings)
+        kubi_client = ChatClient.from_settings(settings)
     elif kubi_client is None:
-        log.warning("DEEPSEEK_API_KEY belum diisi: chatbot KUBI akan mengembalikan 503.")
+        log.info("Mode AI KUBI tidak aktif (AI_BASE_URL kosong): aplikasi memakai KUBI Mode Petunjuk.")
     app.state.kubi = kubi_client
 
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_credentials=False,

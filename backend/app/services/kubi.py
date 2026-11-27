@@ -1,7 +1,11 @@
-"""KUBI — AI tutor SQUARE ADVENTURE berbasis DeepSeek Chat Completions.
+"""KUBI — Mode AI (opsional) untuk AI tutor SQUARE ADVENTURE.
+
+Memanggil server AI apa pun yang kompatibel dengan OpenAI Chat Completions
+(``<AI_BASE_URL>/chat/completions``): Ollama di laptop (gratis, lokal) atau DeepSeek (berbayar).
+Jika Mode AI tidak aktif, aplikasi memakai KUBI Mode Petunjuk (tanpa AI) di frontend.
 
 - System prompt disusun di server (siswa tidak dapat menggantinya).
-- API key DeepSeek hanya dibaca dari konfigurasi backend dan tidak pernah dikirim ke browser.
+- API key (jika ada) hanya dibaca dari konfigurasi backend dan tidak pernah dikirim ke browser.
 - Panduan model RMT dimuat dari ``app/content/kubi_rmt.md`` HANYA jika berkas itu sudah diisi
   berdasarkan dokumen RMT resmi; selama kosong, prompt tidak menyebut sintaks RMT apa pun.
 """
@@ -115,6 +119,27 @@ Aturan penting:
   ■ ■
 """
 
+# Versi ringkas untuk model lokal kecil (Ollama): instruksi pendek lebih mudah diikuti model
+# kecil dan tidak melebihi jendela konteks bawaan Ollama. Prinsipnya sama dengan BASE_PROMPT.
+COMPACT_PROMPT = """\
+Kamu KUBI, maskot kubus biru dan tutor matematika yang ramah untuk siswa SMP. Selalu jawab dalam Bahasa Indonesia yang sederhana, singkat (paling banyak 6 kalimat), dan sabar. Materi: POLA BILANGAN PERSEGI.
+
+Fakta materi (hitung dengan teliti):
+- Polanya 1, 4, 9, 16, 25, 36, 49, 64, 81, 100. Suku ke-n berbentuk persegi n × n.
+- Rumus: Uₙ = n × n = n². Contoh: U₇ = 7 × 7 = 49. n adalah nomor suku, Uₙ adalah nilainya.
+- Selisih antarsuku 3, 5, 7, 9 (bertambah 2), karena persegi yang membesar menambah "huruf L" berisi 2n − 1 kotak.
+- Kesalahan umum: n² dikira n × 2; tertukar n dengan Uₙ; selisih dianggap tetap.
+
+Cara mengajar:
+- Untuk soal latihan JANGAN langsung memberi jawaban akhir. Beri petunjuk kecil dan SATU pertanyaan pemantik.
+- Jika siswa masih bingung, beri bantuan yang lebih konkret. Beri pembahasan lengkap hanya jika siswa sudah mencoba beberapa kali atau memintanya.
+- Soal cerita: ajak siswa memahami konteks, menyebut yang diketahui dan ditanya, menentukan n, menghitung Uₙ, lalu menjelaskan arti hasilnya.
+- Jawaban benar: puji secara spesifik dan minta siswa menjelaskan alasannya. Jawaban salah: jangan menyalahkan; tunjukkan bagian yang perlu dicek.
+- Satu ide per jawaban. Hubungkan dengan perkalian dan bentuk persegi yang sudah siswa kenal.
+- Pertanyaan bukan matematika: tolak dengan ramah dan ajak kembali ke pola bilangan persegi. Jangan meminta data pribadi.
+- Tulis n², Uₙ, ×. Jangan memakai LaTeX, tabel, atau judul.
+"""
+
 RMT_HEADER = """
 # Model pembelajaran Rogorius Mathematical Thinking (RMT)
 Terapkan tahapan RMT berikut sesuai dokumen model RMT proyek. Jangan menambah, mengubah, atau mengarang tahapan di luar yang tertulis di bawah ini.
@@ -146,9 +171,9 @@ def page_context(page: str | None) -> str:
 
 
 def build_system_prompt(*, student_name: str | None = None, page: str | None = None,
-                        rmt_guidance: str | None = None) -> str:
+                        rmt_guidance: str | None = None, compact: bool = False) -> str:
     rmt = load_rmt_guidance() if rmt_guidance is None else rmt_guidance.strip()
-    parts = [BASE_PROMPT]
+    parts = [COMPACT_PROMPT if compact else BASE_PROMPT]
     if rmt:
         parts.append(RMT_HEADER + rmt + "\n")
     situ = []
@@ -172,13 +197,17 @@ class KubiError(Exception):
         self.status = status
 
 
-class DeepSeekClient:
-    """Pemanggil endpoint https://api.deepseek.com/chat/completions."""
+_THINK = re.compile(r"<think>.*?</think>", re.S | re.I)
 
-    def __init__(self, api_key: str, *, base_url: str = "https://api.deepseek.com", model: str = "deepseek-chat",
-                 timeout: float = 45.0, max_tokens: int = 700, temperature: float = 0.6,
+
+class ChatClient:
+    """Pemanggil endpoint ``<base_url>/chat/completions`` (format OpenAI: Ollama, DeepSeek, dll.)."""
+
+    def __init__(self, api_key: str = "", *, base_url: str, model: str, local: bool = False,
+                 timeout: float = 120.0, max_tokens: int = 700, temperature: float = 0.6,
                  transport: httpx.BaseTransport | None = None):
         self._api_key = api_key.strip()
+        self.local = local
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.model = model
         self.timeout = timeout
@@ -187,31 +216,37 @@ class DeepSeekClient:
         self._transport = transport
 
     @classmethod
-    def from_settings(cls, s) -> "DeepSeekClient":
-        return cls(s.deepseek_api_key, base_url=s.deepseek_base_url, model=s.deepseek_model,
-                   timeout=s.deepseek_timeout_seconds, max_tokens=s.kubi_max_tokens,
+    def from_settings(cls, s) -> "ChatClient":
+        return cls(s.ai_api_key, base_url=s.ai_base_url, model=s.ai_model, local=s.is_local_ai,
+                   timeout=s.ai_timeout_seconds, max_tokens=s.kubi_max_tokens,
                    temperature=s.kubi_temperature)
 
     def complete(self, messages: list[dict]) -> str:
         payload = {"model": self.model, "messages": messages, "stream": False,
                    "max_tokens": self.max_tokens, "temperature": self.temperature}
-        headers = {"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"}
+        headers = {"Content-Type": "application/json"}
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
         try:
             with httpx.Client(timeout=self.timeout, transport=self._transport) as client:
                 res = client.post(self.url, json=payload, headers=headers)
         except httpx.TimeoutException as exc:
             raise KubiError("KUBI terlalu lama berpikir. Coba kirim lagi, ya.", 504) from exc
         except httpx.HTTPError as exc:
-            log.error("Gagal menghubungi DeepSeek: %s", type(exc).__name__)
+            log.error("Gagal menghubungi server AI: %s", type(exc).__name__)
+            if self.local:
+                raise KubiError("Mode AI KUBI belum menyala di laptop (Ollama). KUBI memakai Mode Petunjuk dulu, ya.", 503) from exc
             raise KubiError("KUBI sedang tidak bisa dihubungi. Coba lagi sebentar lagi.", 502) from exc
 
         if res.status_code != 200:
             # Jangan meneruskan isi error mentah (bisa memuat detail akun) ke siswa.
-            log.error("DeepSeek HTTP %s: %s", res.status_code, res.text[:300])
-            if res.status_code == 401:
-                raise KubiError("KUBI belum bisa dipakai: API key DeepSeek di server tidak valid. Beri tahu guru.", 503)
+            log.error("Server AI HTTP %s: %s", res.status_code, res.text[:300])
+            if res.status_code in (401, 403):
+                raise KubiError("Mode AI KUBI belum bisa dipakai: API key di server tidak valid. Beri tahu guru.", 503)
             if res.status_code == 402:
-                raise KubiError("KUBI sedang istirahat karena saldo layanan AI habis. Beri tahu guru, ya.", 503)
+                raise KubiError("Mode AI KUBI sedang istirahat karena kuota layanan AI habis. Beri tahu guru, ya.", 503)
+            if res.status_code == 404 and self.local:
+                raise KubiError(f"Model AI '{self.model}' belum diunduh di laptop. Jalankan: ollama pull {self.model}", 503)
             if res.status_code == 429:
                 raise KubiError("KUBI sedang menerima banyak pertanyaan. Tunggu sebentar lalu coba lagi.", 429)
             if res.status_code in (400, 422):
@@ -222,9 +257,14 @@ class DeepSeekClient:
             data = res.json()
             content = data["choices"][0]["message"].get("content") or ""
         except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
-            log.error("Respons DeepSeek tidak valid")
+            log.error("Respons server AI tidak valid")
             raise KubiError("KUBI menerima jawaban yang tidak lengkap. Coba kirim lagi, ya.", 502) from exc
-        content = content.strip()
-        if not content:
+        # Model penalaran (mis. deepseek-r1 di Ollama) menulis <think>…</think> sebelum jawaban.
+        content = _THINK.sub("", content).strip()
+        if not content or content.lower().startswith("<think>"):
             raise KubiError("KUBI belum menemukan kata-kata yang pas. Coba tanyakan lagi dengan cara lain, ya.", 502)
         return content
+
+
+# Nama lama (versi sebelumnya) tetap tersedia.
+DeepSeekClient = ChatClient

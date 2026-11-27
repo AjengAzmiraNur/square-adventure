@@ -20,7 +20,7 @@ services:
         sync: false
       - key: STUDENT_PASSWORD_SECRET
         sync: false
-      - key: DEEPSEEK_API_KEY
+      - key: AI_API_KEY
         sync: false
       - key: STUDENT_EMAIL_DOMAIN
         value: siswa.squareadventure.id

@@ -1,5 +1,6 @@
-"""Endpoint chatbot KUBI (AI tutor). Riwayat percakapan dikirim oleh aplikasi (disimpan di
-perangkat siswa), jadi tidak ada perubahan skema database."""
+"""Endpoint Mode AI KUBI. Riwayat percakapan dikirim oleh aplikasi (disimpan di perangkat
+siswa), jadi tidak ada perubahan skema database. Bila endpoint ini tidak aktif, aplikasi
+memakai KUBI Mode Petunjuk (tanpa AI, di browser)."""
 
 from __future__ import annotations
 
@@ -52,7 +53,7 @@ def chat(body: ChatBody, request: Request):
     settings = request.app.state.settings
     client = request.app.state.kubi
     if client is None:
-        raise HTTPException(503, "KUBI belum diaktifkan di server. Guru perlu mengisi DEEPSEEK_API_KEY pada backend/.env.")
+        raise HTTPException(503, "Mode AI KUBI belum diaktifkan di server (AI_BASE_URL & AI_MODEL pada backend/.env). KUBI memakai Mode Petunjuk.")
 
     profile = _identify(request)
 
@@ -70,7 +71,7 @@ def chat(body: ChatBody, request: Request):
         raise HTTPException(429, "Wah, cepat sekali! Tunggu sebentar (±1 menit) sebelum bertanya lagi, ya.")
 
     name = (profile or {}).get("full_name") or body.name
-    system = build_system_prompt(student_name=name, page=body.page)
+    system = build_system_prompt(student_name=name, page=body.page, compact=settings.compact_prompt)
     turns: list[dict] = []
     for m in msgs:
         text = m.content[:MAX_CHARS if m.role == "user" else MAX_ASSISTANT_CHARS]

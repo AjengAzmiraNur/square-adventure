@@ -1,5 +1,7 @@
-// Chatbot KUBI: memanggil backend (/api/kubi/chat) yang meneruskan pertanyaan ke DeepSeek.
-// API key DeepSeek TIDAK ada di frontend — hanya di backend/.env.
+// Chatbot KUBI.
+// - Mode AI (opsional): backend /api/kubi/chat → server AI (mis. Ollama di laptop). API key, jika ada,
+//   TIDAK pernah berada di frontend — hanya di backend/.env.
+// - Mode Petunjuk: tutor terprogram tanpa AI (lib/kubiLocal.js), dipakai bila Mode AI tidak tersedia.
 import { supabase } from './supabase'
 import { API_URL, ApiError } from './api'
 import { isGuestMode } from './mode'
@@ -10,24 +12,56 @@ export const MAX_INPUT = 1200
 
 export const historyKey = (userId) => `${HISTORY_PREFIX}${userId || 'anon'}`
 
-/** Riwayat percakapan per pengguna, disimpan di perangkat ini. */
-export function loadHistory(userId) {
+const validMessage = (m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string'
+
+/** Riwayat percakapan + pertanyaan aktif Mode Petunjuk, per pengguna, disimpan di perangkat ini. */
+export function loadChat(userId) {
   try {
     const raw = JSON.parse(localStorage.getItem(historyKey(userId)) || '[]')
-    return Array.isArray(raw)
-      ? raw.filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
-      : []
+    if (Array.isArray(raw)) return { messages: raw.filter(validMessage), pending: null } // format lama
+    return {
+      messages: Array.isArray(raw?.messages) ? raw.messages.filter(validMessage) : [],
+      pending: raw?.pending && typeof raw.pending === 'object' ? raw.pending : null,
+    }
   } catch {
-    return []
+    return { messages: [], pending: null }
   }
 }
 
-export function saveHistory(userId, messages) {
+export function saveChat(userId, messages, pending = null) {
   try {
-    localStorage.setItem(historyKey(userId), JSON.stringify(messages.slice(-MAX_STORED)))
+    localStorage.setItem(historyKey(userId), JSON.stringify({ messages: messages.slice(-MAX_STORED), pending }))
   } catch {
     /* penyimpanan penuh / diblokir: riwayat hanya bertahan selama halaman terbuka */
   }
+}
+
+export const loadHistory = (userId) => loadChat(userId).messages
+export const saveHistory = (userId, messages) => saveChat(userId, messages, null)
+
+let aiStatus = { at: 0, ok: false }
+
+/** Apakah Mode AI aktif di backend? (dicek lewat /api/health, disimpan sementara 60 detik) */
+export async function isKubiAiAvailable() {
+  if (!API_URL || (typeof navigator !== 'undefined' && navigator.onLine === false)) return false
+  if (Date.now() - aiStatus.at < 60_000) return aiStatus.ok
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
+  const timer = setTimeout(() => ctrl?.abort(), 4000)
+  let ok = false
+  try {
+    const res = await fetch(`${API_URL}/api/health`, { signal: ctrl?.signal })
+    ok = res.ok && (await res.json())?.kubi === true
+  } catch {
+    ok = false
+  } finally {
+    clearTimeout(timer)
+  }
+  aiStatus = { at: Date.now(), ok }
+  return ok
+}
+
+export function markKubiAiDown() {
+  aiStatus = { at: Date.now(), ok: false }
 }
 
 export function clearHistory(userId) {

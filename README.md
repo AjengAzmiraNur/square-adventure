@@ -46,13 +46,13 @@ Desain penyajiannya didasarkan pada hasil wawancara Cognitive Load (lihat [docs/
 | Gamifikasi | XP, 6 level petualang, bintang, 9 lencana, notifikasi |
 | Profil & Riwayat | Data pribadi, nilai, lencana, riwayat aktivitas dengan filter |
 | Data Siswa (guru) | Tambah siswa & kode, aktif/nonaktifkan |
-| **KUBI — AI tutor** | Chat dengan KUBI (DeepSeek) di semua halaman: petunjuk bertahap, cek jawaban, contoh soal; riwayat obrolan per pengguna; disembunyikan saat Final Challenge. Lihat [docs/KUBI_AI_TUTOR.md](docs/KUBI_AI_TUTOR.md) |
+| **KUBI — tutor chat** | Chat dengan KUBI di semua halaman, **gratis**: *Mode Petunjuk* (tanpa AI, bisa offline) dan *Mode AI* opsional (Ollama di laptop). Petunjuk bertahap, cek jawaban & diagnosis kesalahan, soal latihan & soal cerita; riwayat obrolan per pengguna; disembunyikan saat Final Challenge. Lihat [docs/KUBI_AI_TUTOR.md](docs/KUBI_AI_TUTOR.md) |
 
 ## Teknologi
 
 - **Frontend**: React 18 + Vite 5, Tailwind CSS 3, Lucide React, React Router, supabase-js, Three.js, SVG, CSS animation
 - **Backend**: Python + FastAPI (penilaian, XP, lencana, login kode, data guru, AI tutor KUBI)
-- **AI tutor**: DeepSeek Chat Completions API (`deepseek-chat`), dipanggil hanya dari backend
+- **KUBI**: Mode Petunjuk (tutor terprogram di browser) + Mode AI opsional via **Ollama** (model lokal gratis, mis. `qwen2.5:3b`), dipanggil dari backend dengan format OpenAI Chat Completions
 - **Database & Auth**: Supabase (PostgreSQL + Supabase Auth) dengan Row Level Security
 - **Android**: Capacitor 6
 
@@ -62,7 +62,7 @@ Desain penyajiannya didasarkan pada hasil wawancara Cognitive Load (lihat [docs/
 Browser / Android (React)
    ├── baca data milik sendiri ──► Supabase (anon key + RLS)
    ├── login, jawab soal, main game ──► FastAPI ──► Supabase (service role, hanya di server)
-   └── tanya KUBI ──────────────────► FastAPI ──► DeepSeek API (DEEPSEEK_API_KEY, hanya di server)
+   └── tanya KUBI ──► Mode Petunjuk (di browser)  atau  FastAPI ──► Ollama di laptop (Mode AI, opsional)
 ```
 
 - Kunci jawaban (`quiz_questions`) dan ronde permainan (`game_sessions`) **tidak dapat dibaca siswa** (RLS tanpa policy). Semua penilaian dilakukan di server.
@@ -90,12 +90,12 @@ Browser / Android (React)
 │   │   ├── auth_provider.py     # Supabase Auth (GoTrue)
 │   │   ├── repository.py        # akses data Supabase (PostgREST)
 │   │   ├── content/             # bank soal & katalog (sumber seed), kubi_rmt.md (panduan RMT untuk KUBI)
-│   │   ├── services/            # grading, games, gamification, accounts, kubi (DeepSeek + system prompt)
+│   │   ├── services/            # grading, games, gamification, accounts, kubi (Mode AI + system prompt)
 │   │   └── routers/             # auth, lessons, quizzes, games, admin, kubi
 │   ├── scripts/
 │   │   ├── generate_seed.py     # membuat supabase/seed.sql
 │   │   └── create_user.py       # membuat akun guru/siswa dari terminal
-│   └── tests/                   # 116 test pytest
+│   └── tests/                   # 121 test pytest
 └── frontend/
     ├── .env.example
     ├── capacitor.config.json
@@ -107,7 +107,7 @@ Browser / Android (React)
         ├── components/          # AppShell, Kubi, KubiChat, SquareGrid, MapPath, quiz/, games/, lesson/, lab/
         ├── context/             # Auth, Progress, Toast
         ├── content/             # konten materi & info permainan
-        └── lib/                 # supabase, api, kubi (chat), squares (matematika), levels
+        └── lib/                 # supabase, api, kubi (chat), kubiLocal (Mode Petunjuk), squares, levels
 ```
 
 ---
@@ -178,34 +178,28 @@ Jalankan:
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Cek <http://localhost:8000/api/health> → `"configured": true` (dan `"kubi": true` jika DeepSeek sudah diatur). Dokumentasi API: <http://localhost:8000/docs>.
+Cek <http://localhost:8000/api/health> → `"configured": true` (dan `"kubi": true` jika Mode AI KUBI sudah diatur). Dokumentasi API: <http://localhost:8000/docs>.
 
-### 3b. Mengaktifkan AI tutor KUBI (DeepSeek)
+### 3b. KUBI — Mode Petunjuk & Mode AI (gratis)
 
-1. Buat API key di <https://platform.deepseek.com/api_keys> (akun DeepSeek perlu saldo).
-2. Buka `backend/.env` dan isi:
+**Mode Petunjuk** langsung aktif tanpa pengaturan apa pun. Mode ini juga jalan di GitHub Pages, Mode Tamu, APK, dan saat offline. Tekan tombol **Tanya KUBI** di pojok kanan bawah.
+
+**Mode AI (opsional, gratis)** memakai model AI lokal lewat [Ollama](https://ollama.com), sehingga data siswa tidak keluar dari laptop:
+
+1. Pasang Ollama dari <https://ollama.com/download>.
+2. Di terminal, unduh model sekali (±2 GB): `ollama pull qwen2.5:3b`
+3. Isi `backend/.env`:
    ```
-   DEEPSEEK_API_KEY=sk-xxxxxxxxxxxxxxxx
+   AI_BASE_URL=http://localhost:11434/v1
+   AI_MODEL=qwen2.5:3b
    ```
-   Pengaturan lain (opsional): `DEEPSEEK_MODEL` (bawaan `deepseek-chat`), `KUBI_MAX_TOKENS`, `KUBI_TEMPERATURE`, `KUBI_ALLOW_GUEST` (`true` = Mode Tamu boleh memakai KUBI), `KUBI_RATE_LIMIT_PER_MINUTE`.
-3. Jalankan ulang backend, lalu cek `/api/health` → `"kubi": true`.
-4. Di aplikasi, tekan tombol **Tanya KUBI** di pojok kanan bawah.
+4. Jalankan ulang backend. Cek `/api/health` → `"kubi": true`. Di panel KUBI akan tampil label **Mode AI**.
 
-> API key DeepSeek **hanya** ditaruh di `backend/.env` (atau *environment variable* di Render). Jangan menaruhnya di `frontend/.env`, karena semua nilai `VITE_*` ikut terbundel ke aplikasi dan bisa dilihat siapa pun. `.env` sudah ada di `.gitignore`.
+Jika Ollama mati atau lambat, KUBI otomatis kembali ke Mode Petunjuk. Pengaturan lain ada di `backend/.env.example`: `AI_TIMEOUT_SECONDS`, `KUBI_PROMPT_STYLE`, `KUBI_ALLOW_GUEST`, `KUBI_RATE_LIMIT_PER_MINUTE`.
+
+> **Tidak memakai layanan AI cloud gratis.** DeepSeek API berbayar. Ketentuan Gemini API gratis melarang penggunaannya di aplikasi untuk pengguna di bawah 18 tahun (siswa SMP). Penjelasannya ada di [docs/KUBI_AI_TUTOR.md](docs/KUBI_AI_TUTOR.md). Jika suatu saat memakai layanan berbayar, isi `AI_API_KEY` **hanya** di `backend/.env`, jangan di `frontend/.env` (nilai `VITE_*` ikut terbundel ke aplikasi).
 >
-> KUBI butuh backend yang berjalan. Di web GitHub Pages / Mode Tamu, isi alamat backend HTTPS di *Pengaturan Server*; tanpa itu KUBI menampilkan pesan bahwa server belum terhubung, sementara fitur lain tetap berjalan.
->
-> Panduan model RMT untuk KUBI diisi di `backend/app/content/kubi_rmt.md` (saat ini kosong karena dokumen RMT belum tersedia — lihat [docs/KUBI_AI_TUTOR.md](docs/KUBI_AI_TUTOR.md)).
-
-### 4. Membuat akun guru dan siswa
-
-```bash
-# dari folder backend, venv aktif
-python -m scripts.create_user --name "Nama Guru" --role teacher --code GURU-01
-python -m scripts.create_user --name "Ajeng" --class 9A --code SA-9A-001
-```
-
-Setelah ada akun guru, siswa lain bisa ditambahkan dari aplikasi: login dengan kode guru → menu ☰ → **Data Siswa**. Kode: 4–20 karakter (huruf kapital, angka, `-`); jika dikosongkan dibuat otomatis (mis. `SA-7KQ2MX`).
+> Panduan model RMT untuk KUBI diisi di `backend/app/content/kubi_rmt.md`. Saat ini masih kosong karena dokumen RMT belum tersedia.
 
 ### Menjalankan di VS Code
 
@@ -250,7 +244,7 @@ Untuk rilis Play Store gunakan **Build → Generate Signed App Bundle** di Andro
 Web di GitHub Pages memakai HTTPS, sehingga backend juga harus HTTPS.
 
 1. Masuk ke <https://render.com> dengan akun GitHub → **New → Blueprint** → pilih repo `square-adventure`.
-2. Render membaca `render.yaml`. Isi `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, dan `STUDENT_PASSWORD_SECRET` (sama persis dengan `backend/.env` di laptop agar akun siswa tetap bisa login), serta `DEEPSEEK_API_KEY` untuk KUBI.
+2. Render membaca `render.yaml`. Isi `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, dan `STUDENT_PASSWORD_SECRET` (sama persis dengan `backend/.env` di laptop agar akun siswa tetap bisa login). (KUBI di Render memakai Mode Petunjuk; Mode AI Ollama hanya untuk backend di laptop.)
 3. Setelah aktif, buka `https://<nama-service>.onrender.com/api/health` → `"configured": true`.
 4. Buka web aplikasi → *Pengaturan Server* → isi alamat backend `https://<nama-service>.onrender.com` → **Tes koneksi** → **Simpan**.
 
@@ -259,15 +253,15 @@ Web di GitHub Pages memakai HTTPS, sehingga backend juga harus HTTPS.
 ## Pengujian
 
 ```bash
-cd backend && .venv\Scripts\python -m pytest -q     # 116 test
-cd frontend && npm test && npm run build            # 44 test + build
+cd backend && .venv\Scripts\python -m pytest -q     # 121 test
+cd frontend && npm test && npm run build            # 60 test + build
 ```
 
 Status lengkap (termasuk apa yang **belum** diuji) ada di [docs/TESTING.md](docs/TESTING.md).
 
 ## Keamanan
 
-- Service role key dan `DEEPSEEK_API_KEY` hanya di `backend/.env`; frontend hanya memakai anon key.
+- Service role key (dan `AI_API_KEY` bila memakai layanan berbayar) hanya di `backend/.env`; frontend hanya memakai anon key.
 - System prompt KUBI disusun di server; frontend tidak dapat mengirim pesan berperan `system`.
 - RLS aktif di semua tabel; siswa hanya dapat membaca baris miliknya.
 - Kunci jawaban & ronde permainan hanya dapat dibaca backend.

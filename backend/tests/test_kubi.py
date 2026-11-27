@@ -1,4 +1,4 @@
-"""Test chatbot KUBI (DeepSeek) — tanpa memanggil internet."""
+"""Test KUBI Mode AI (Ollama / server AI kompatibel OpenAI) — tanpa memanggil internet."""
 
 import json
 
@@ -9,10 +9,12 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.main import create_app
 from app.routers.kubi import kubi_limiter
-from app.services.kubi import (BASE_PROMPT, DeepSeekClient, KubiError, build_system_prompt,
+from app.services.kubi import (BASE_PROMPT, COMPACT_PROMPT, ChatClient, DeepSeekClient, KubiError, build_system_prompt,
                                load_rmt_guidance, page_context)
 
 SECRET = "sk-test-rahasia-123456"
+CLOUD = "https://api.deepseek.com"
+OLLAMA = "http://localhost:11434/v1"
 
 
 class FakeKubi:
@@ -43,7 +45,7 @@ def ask(client, text="Apa itu pola bilangan persegi?", **extra):
 def test_not_configured_returns_503(env):
     r = ask(env["client"])
     assert r.status_code == 503
-    assert "DEEPSEEK_API_KEY" in r.json()["detail"]
+    assert "AI_BASE_URL" in r.json()["detail"]
 
 
 def test_health_reports_kubi(env, kubi):
@@ -54,7 +56,7 @@ def test_guest_chat_works_without_supabase():
     """Mode Tamu: KUBI tetap bisa dipakai walau Supabase belum dikonfigurasi."""
     kubi_limiter.hits.clear()
     fake = FakeKubi()
-    s = Settings(_env_file=None, deepseek_api_key="")
+    s = Settings(_env_file=None, ai_base_url="")
     client = TestClient(create_app(s, kubi_client=fake))
     r = ask(client, name="Ajeng", page="/app/lab")
     assert r.status_code == 200, r.text
@@ -142,7 +144,7 @@ def test_upstream_error_is_friendly(env, kubi):
 
 def test_api_key_never_leaks():
     kubi_limiter.hits.clear()
-    s = Settings(_env_file=None, deepseek_api_key=SECRET)
+    s = Settings(_env_file=None, ai_api_key=SECRET, ai_base_url=CLOUD, ai_model="deepseek-chat")
 
     def handler(_req):
         return httpx.Response(401, json={"error": {"message": f"Authentication Fails ({SECRET})"}})
@@ -157,14 +159,14 @@ def test_api_key_never_leaks():
 
 
 def test_placeholder_key_is_not_configured():
-    assert not Settings(_env_file=None, deepseek_api_key="isi-api-key-deepseek").is_kubi_configured
-    assert Settings(_env_file=None, deepseek_api_key=SECRET).is_kubi_configured
+    assert not Settings(_env_file=None, ai_api_key="isi-api-key", ai_base_url=CLOUD, ai_model="m").is_kubi_configured
+    assert Settings(_env_file=None, ai_api_key=SECRET, ai_base_url=CLOUD, ai_model="m").is_kubi_configured
 
 
-# ---------- Klien DeepSeek ----------
+# ---------- Klien AI ----------
 
 def make_client(handler):
-    return DeepSeekClient(SECRET, transport=httpx.MockTransport(handler))
+    return DeepSeekClient(SECRET, base_url=CLOUD, model="deepseek-chat", transport=httpx.MockTransport(handler))
 
 
 def test_client_sends_correct_request():
@@ -255,3 +257,65 @@ def test_consecutive_user_messages_are_merged(env, kubi):
     assert r.status_code == 200
     sent = kubi.calls[0]
     assert len(sent) == 2 and sent[1]["content"] == "Suku ke-4?\n\nJawabanku 16"
+
+
+# ---------- Ollama (gratis, lokal) ----------
+
+def test_ollama_needs_no_api_key_and_uses_compact_prompt():
+    s = Settings(_env_file=None, ai_base_url=OLLAMA, ai_model="qwen2.5:3b")
+    assert s.is_local_ai and s.is_kubi_configured and s.compact_prompt
+    assert not Settings(_env_file=None, ai_base_url=OLLAMA, ai_model="").is_kubi_configured
+    assert not Settings(_env_file=None, ai_base_url=CLOUD, ai_model="deepseek-chat").is_kubi_configured  # cloud butuh key
+    assert not Settings(_env_file=None, ai_base_url=OLLAMA, ai_model="x", kubi_prompt_style="lengkap").compact_prompt
+
+
+def test_old_deepseek_env_names_still_work(monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", SECRET)
+    monkeypatch.setenv("DEEPSEEK_BASE_URL", CLOUD)
+    monkeypatch.setenv("DEEPSEEK_MODEL", "deepseek-chat")
+    s = Settings(_env_file=None)
+    assert s.ai_api_key == SECRET and s.ai_model == "deepseek-chat" and s.is_kubi_configured
+
+
+def test_ollama_end_to_end_with_think_tags():
+    kubi_limiter.hits.clear()
+    seen = {}
+
+    def handler(req):
+        seen["url"] = str(req.url)
+        seen["auth"] = req.headers.get("Authorization")
+        seen["body"] = json.loads(req.content)
+        return httpx.Response(200, json={"choices": [{"message": {
+            "content": "<think>siswa bertanya suku ke-5...</think>\nCoba bayangkan persegi 5 × 5. Ada berapa kotak?"}}]})
+
+    app = create_app(Settings(_env_file=None, ai_base_url=OLLAMA, ai_model="qwen2.5:3b"))
+    app.state.kubi._transport = httpx.MockTransport(handler)
+    r = ask(TestClient(app), "Suku ke-5 berapa?")
+    assert r.status_code == 200
+    assert r.json()["reply"] == "Coba bayangkan persegi 5 × 5. Ada berapa kotak?"
+    assert seen["url"] == "http://localhost:11434/v1/chat/completions"
+    assert seen["auth"] is None
+    assert seen["body"]["model"] == "qwen2.5:3b"
+    assert seen["body"]["messages"][0]["content"].startswith(COMPACT_PROMPT[:40])
+
+
+def test_ollama_not_running_or_model_missing():
+    def offline(_r):
+        raise httpx.ConnectError("refused")
+
+    local = lambda h: ChatClient(base_url=OLLAMA, model="qwen2.5:3b", local=True, transport=httpx.MockTransport(h))
+    with pytest.raises(KubiError) as e:
+        local(offline).complete([])
+    assert e.value.status == 503 and "Ollama" in str(e.value)
+    with pytest.raises(KubiError) as e:
+        local(lambda _r: httpx.Response(404, json={"error": "model not found"})).complete([])
+    assert "ollama pull qwen2.5:3b" in str(e.value)
+    with pytest.raises(KubiError):
+        local(lambda _r: httpx.Response(200, json={"choices": [{"message": {"content": "<think>belum selesai"}}]})).complete([])
+
+
+def test_compact_prompt_keeps_core_principles():
+    for phrase in ["KUBI", "SMP", "Uₙ = n × n = n²", "2n − 1", "JANGAN langsung memberi jawaban akhir",
+                   "arti hasilnya", "jangan menyalahkan", "bukan matematika", "Jangan memakai LaTeX"]:
+        assert phrase in COMPACT_PROMPT, phrase
+    assert len(COMPACT_PROMPT) < len(BASE_PROMPT) / 2
