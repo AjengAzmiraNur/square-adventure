@@ -2,7 +2,7 @@
 
 Memanggil server AI yang kompatibel dengan OpenAI Chat Completions
 (``<AI_BASE_URL>/chat/completions``). Bawaan: Groq (gratis, cloud, online 24 jam lewat backend
-di Render). Ollama lokal atau layanan lain tetap bisa dipakai dengan mengganti AI_BASE_URL/AI_MODEL.
+di Vercel). Ollama lokal atau layanan lain tetap bisa dipakai dengan mengganti AI_BASE_URL/AI_MODEL.
 
 - System prompt disusun di server (siswa tidak dapat menggantinya).
 - API key (jika ada) hanya dibaca dari konfigurasi backend dan tidak pernah dikirim ke browser.

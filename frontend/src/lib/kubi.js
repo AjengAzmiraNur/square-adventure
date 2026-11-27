@@ -1,5 +1,5 @@
-// Chatbot KUBI: aplikasi (laptop, GitHub Pages, HP) → backend /api/kubi/chat (Render) → Groq.
-// API key Groq TIDAK pernah berada di frontend — hanya di backend/.env atau Environment Render.
+// Chatbot KUBI: aplikasi (laptop, GitHub Pages, HP) → backend /api/kubi/chat (Vercel) → Groq.
+// API key Groq TIDAK pernah berada di frontend — hanya di backend/.env atau Environment Variables Vercel.
 import { supabase } from './supabase'
 import { API_URL, ApiError } from './api'
 import { isGuestMode } from './mode'
@@ -34,11 +34,10 @@ export function saveHistory(userId, messages) {
 let lastReady = 0
 
 /**
- * Cek & "bangunkan" server KUBI. Server gratis Render tidur saat tidak dipakai, jadi
- * pemanggilan pertama bisa butuh ±1 menit.
+ * Cek server KUBI (dan "panaskan" fungsi serverless Vercel agar pertanyaan pertama lebih cepat).
  * @returns {Promise<'ready'|'off'|'down'|'nourl'|'offline'>}
  */
-export async function checkKubi({ timeoutMs = 90_000 } = {}) {
+export async function checkKubi({ timeoutMs = 30_000 } = {}) {
   if (!API_URL) return 'nourl'
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'offline'
   if (Date.now() - lastReady < 5 * 60_000) return 'ready'

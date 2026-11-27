@@ -403,19 +403,28 @@ def test_gpt_oss_reasoning_effort_low():
     assert seen["reasoning_effort"] == "low" and seen["max_tokens"] >= 2000
 
 
-def test_rate_limit_uses_forwarded_client_ip():
-    """Di Render (proxy), uvicorn --proxy-headers mengisi request.client dari X-Forwarded-For;
-    batas per-IP harus terpisah untuk tiap siswa."""
+def test_rate_limit_uses_real_ip_on_vercel(monkeypatch):
+    """Di Vercel (env VERCEL=1) IP asli siswa dibaca dari header proxy, sehingga batas per-IP
+    terpisah untuk tiap siswa."""
+    monkeypatch.setenv("VERCEL", "1")
     kubi_limiter.hits.clear()
-    s = Settings(_env_file=None, kubi_rate_limit_per_minute=1)
-    app = create_app(s, kubi_client=FakeKubi())
-    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
-    client = TestClient(ProxyHeadersMiddleware(app, trusted_hosts="*"))
+    client = TestClient(create_app(Settings(_env_file=None, kubi_rate_limit_per_minute=1), kubi_client=FakeKubi()))
     body = {"messages": [{"role": "user", "content": "hai"}]}
-    a = client.post("/api/kubi/chat", json=body, headers={"X-Forwarded-For": "10.0.0.1"})
-    b = client.post("/api/kubi/chat", json=body, headers={"X-Forwarded-For": "10.0.0.2"})
-    c = client.post("/api/kubi/chat", json=body, headers={"X-Forwarded-For": "10.0.0.1"})
+    a = client.post("/api/kubi/chat", json=body, headers={"X-Real-IP": "10.0.0.1"})
+    b = client.post("/api/kubi/chat", json=body, headers={"X-Forwarded-For": "10.0.0.2, 1.1.1.1"})
+    c = client.post("/api/kubi/chat", json=body, headers={"X-Real-IP": "10.0.0.1"})
     assert (a.status_code, b.status_code, c.status_code) == (200, 200, 429)
+
+
+def test_proxy_headers_ignored_outside_vercel(monkeypatch):
+    """Di laptop header proxy tidak dipercaya, jadi tidak bisa dipalsukan untuk menghindari batas."""
+    monkeypatch.delenv("VERCEL", raising=False)
+    kubi_limiter.hits.clear()
+    client = TestClient(create_app(Settings(_env_file=None, kubi_rate_limit_per_minute=1), kubi_client=FakeKubi()))
+    body = {"messages": [{"role": "user", "content": "hai"}]}
+    a = client.post("/api/kubi/chat", json=body, headers={"X-Real-IP": "10.0.0.1"})
+    b = client.post("/api/kubi/chat", json=body, headers={"X-Real-IP": "10.0.0.2"})
+    assert (a.status_code, b.status_code) == (200, 429)
 
 
 def test_fallback_chain_tries_each_model_in_order():

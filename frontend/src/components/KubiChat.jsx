@@ -16,7 +16,7 @@ const SUGGESTIONS = [
 const HIDDEN_ON = ['/app/evaluasi']
 
 const STATUS_TEXT = {
-  waking: 'KUBI sedang bersiap… Saat pertama dibuka, server butuh ±1 menit untuk bangun.',
+  waking: 'KUBI sedang bersiap…',
   off: 'KUBI belum aktif di server. Minta guru mengisi GROQ_API_KEY di backend.',
   down: 'Server KUBI belum bisa dihubungi. Periksa internet, lalu coba lagi.',
   nourl: 'Alamat server KUBI belum diatur. Isi di "Pengaturan Server" pada halaman masuk.',
@@ -99,7 +99,7 @@ export default function KubiChat() {
 
   useEffect(() => () => abortRef.current?.abort(), [])
 
-  // Saat panel dibuka: bangunkan server (Render gratis tidur saat tidak dipakai).
+  // Saat panel dibuka: cek & panaskan server KUBI.
   const wake = useCallback(() => {
     let active = true
     setStatus((s) => (s === 'ready' ? s : 'waking'))

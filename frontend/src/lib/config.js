@@ -43,7 +43,7 @@ export function validateServerConfig({ supabaseUrl, supabaseAnonKey, apiUrl }) {
   if (/service_role|sb_secret_/i.test(supabaseAnonKey)) return 'Jangan memakai service role / secret key di aplikasi. Gunakan anon / publishable key.'
   if (!isUrl(apiUrl)) return 'Alamat backend harus diawali http:// atau https:// (contoh: http://192.168.1.10:8000).'
   if (typeof window !== 'undefined' && window.location.protocol === 'https:' && /^http:\/\//i.test(apiUrl))
-    return 'Halaman ini memakai HTTPS, jadi alamat backend juga harus HTTPS (mis. https://square-adventure-api.onrender.com). Backend http:// di laptop hanya bisa dipakai dari http://localhost:8000 atau aplikasi Android.'
+    return 'Halaman ini memakai HTTPS, jadi alamat backend juga harus HTTPS (mis. https://square-adventure-api.vercel.app). Backend http:// di laptop hanya bisa dipakai dari http://localhost:8000 atau aplikasi Android.'
   return ''
 }
 

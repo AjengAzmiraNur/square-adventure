@@ -8,14 +8,14 @@ Semua pengguna memakai **satu alur AI yang sama**: laptop, web GitHub Pages, mau
 
 ```
 Laptop / GitHub Pages / HP (React)
-   └── POST /api/kubi/chat ──► Backend FastAPI di Render (online 24 jam, HTTPS)
+   └── POST /api/kubi/chat ──► Backend FastAPI di Vercel (gratis, online 24 jam, HTTPS)
                                   + system prompt KUBI, validasi, rate limit
                                   └──► Groq API (openai/gpt-oss-120b → cadangan gpt-oss-20b → qwen3.8-27b)
 ```
 
-- **Web GitHub Pages** dibuild dengan alamat backend `https://square-adventure-api.onrender.com`. Alamat ini bisa diganti lewat *repository variable* `KUBI_API_URL`; lihat `.github/workflows/deploy-pages.yml`.
+- **Web GitHub Pages** dibuild dengan alamat backend `https://square-adventure-api.vercel.app`. Alamat ini bisa diganti lewat *repository variable* `KUBI_API_URL`; lihat `.github/workflows/deploy-pages.yml`.
 - **Laptop** (`MULAI-SQUARE-ADVENTURE.bat` → <http://localhost:8000>) memakai backend laptop dengan `GROQ_API_KEY` yang sama, jadi KUBI-nya sama persis.
-- **HP** membuka link GitHub Pages dan memakai backend Render.
+- **HP** membuka link GitHub Pages dan memakai backend Vercel.
 
 ### Kenapa Groq?
 | Layanan | Gratis tanpa saldo | Boleh untuk aplikasi siswa di bawah 18 tahun |
@@ -29,8 +29,8 @@ Karena KUBI dipakai siswa SMP, system prompt melarang KUBI meminta data pribadi.
 ### Batas paket gratis
 Per model kira-kira 30 permintaan/menit, ±8.000 token/menit, dan ±1.000 permintaan/hari. Angka pastinya ada di <https://console.groq.com/settings/limits>.
 - Jika model utama kena batas (429) atau gangguan, backend **otomatis mencoba model cadangan berurutan** (`AI_FALLBACK_MODEL`, dipisah koma). Kunci API yang salah tidak dicoba ulang.
-- Batas per siswa: `KUBI_RATE_LIMIT_PER_MINUTE` (bawaan Render: 8/menit), dihitung per akun (login) atau per IP (Mode Tamu). Di Render, uvicorn dijalankan dengan `--proxy-headers`, sehingga yang dihitung adalah IP asli tiap siswa, bukan IP proxy Render.
-- Server gratis Render **tidur** setelah ±15 menit tanpa akses. Saat panel KUBI dibuka, aplikasi "membangunkan" server lewat `/api/health` dan menampilkan *"KUBI sedang bersiap… ±1 menit"*.
+- Batas per siswa: `KUBI_RATE_LIMIT_PER_MINUTE` (bawaan: 12/menit), dihitung per akun (login) atau per IP (Mode Tamu). Di Vercel (env `VERCEL=1`), IP asli siswa dibaca dari header `X-Real-IP` / `X-Forwarded-For` yang diisi Vercel; di laptop header itu diabaikan agar tidak bisa dipalsukan.
+- Hosting backend: **Vercel Hobby** (gratis, tanpa kartu, tidak tidur, ±1 juta panggilan/bulan, non-komersial). Render tidak dipakai.
 
 ## Berkas
 | Bagian | Berkas |
@@ -39,12 +39,12 @@ Per model kira-kira 30 permintaan/menit, ±8.000 token/menit, dan ±1.000 permin
 | Pemanggilan API, cek/bangunkan server, format jawaban | `frontend/src/lib/kubi.js` |
 | System prompt, klien AI (Groq + cadangan) | `backend/app/services/kubi.py` |
 | Endpoint `POST /api/kubi/chat` | `backend/app/routers/kubi.py` |
-| Konfigurasi (`GROQ_API_KEY`, `AI_MODEL`, `AI_FALLBACK_MODEL`, `KUBI_*`) | `backend/app/config.py`, `backend/.env.example`, `render.yaml` |
+| Konfigurasi (`GROQ_API_KEY`, `AI_MODEL`, `AI_FALLBACK_MODEL`, `KUBI_*`) | `backend/app/config.py`, `backend/.env.example` |
 | Panduan RMT (dimuat ke prompt bila diisi) | `backend/app/content/kubi_rmt.md` |
 | Test | `backend/tests/test_kubi.py`, `frontend/src/lib/kubi.test.js`, `frontend/src/smoke.test.jsx` |
 
 ## Keamanan
-- `GROQ_API_KEY` hanya ada di `backend/.env` (laptop) atau *Environment* Render. Kunci ini tidak pernah ada di frontend, APK, atau GitHub.
+- `GROQ_API_KEY` hanya ada di `backend/.env` (laptop) atau *Environment Variables* Vercel. Kunci ini tidak pernah ada di frontend, APK, atau GitHub.
 - System prompt disusun di server. Frontend hanya boleh mengirim peran `user`/`assistant`; peran `system` ditolak (422).
 - Konteks halaman hanya diterima dari daftar rute yang dikenal.
 - Batasan: pesan maksimal 1.200 karakter, riwayat yang diteruskan maksimal 12 pesan, dan ada rate limit.
@@ -53,7 +53,7 @@ Per model kira-kira 30 permintaan/menit, ±8.000 token/menit, dan ±1.000 permin
 ## Penanganan kondisi
 | Kondisi | Yang dilihat siswa |
 |---|---|
-| Server Render sedang bangun | Pita biru "KUBI sedang bersiap… ±1 menit" |
+| Server sedang dicek | Pita biru "KUBI sedang bersiap…" (biasanya hanya sebentar) |
 | Menunggu jawaban | Wajah KUBI "berpikir" + titik animasi |
 | Internet terputus | Pita kuning "Internet terputus" |
 | `GROQ_API_KEY` belum diisi | "KUBI belum aktif di server…" + tombol *Coba lagi* |

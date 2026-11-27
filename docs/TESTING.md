@@ -46,22 +46,24 @@ npm run build     # memastikan build produksi bebas error
 |---|---|
 | Konfigurasi | Groq adalah bawaan (cukup `GROQ_API_KEY`); tanpa key → 503 dengan pesan jelas; placeholder diabaikan; nama lama `DEEPSEEK_*`/`AI_API_KEY` tetap diterima |
 | Groq | URL `https://api.groq.com/openai/v1/chat/completions`, header Bearer, model utama; **kuota habis (429) → model cadangan otomatis**; key salah tidak dicoba ulang; model `gpt-oss` memakai `reasoning_effort: low` |
-| Proxy Render | Rate limit memakai IP dari `X-Forwarded-For` (uvicorn `--proxy-headers`), terpisah per siswa |
+| Proxy Vercel | Di Vercel (`VERCEL=1`) rate limit memakai IP asli dari `X-Real-IP`/`X-Forwarded-For`, terpisah per siswa; di laptop header itu diabaikan (tidak bisa dipalsukan) |
 | Mode Tamu & login | KUBI jalan tanpa Supabase; `KUBI_ALLOW_GUEST=false` → 401; nama siswa login diambil dari profil; token palsu → 401 |
 | Validasi & keamanan | Pesan kosong/terlalu panjang/bukan dari siswa, dan peran `system` dari frontend → 422; riwayat dipangkas 12 pesan; rate limit 429; API key tidak pernah muncul di respons |
 | Pemetaan error | HTTP 401/402/403/404/429/400/500/503, timeout, gagal koneksi, respons kosong/tidak valid → pesan ramah |
 | System prompt | Memuat identitas KUBI, materi, Literasi Matematis, Cognitive Load, scaffolding, penanganan jawaban salah & di luar materi; RMT tidak masuk prompt selama `kubi_rmt.md` kosong |
 
-**Otomatis — frontend 44 test lulus** (`vitest`) dan `vite build` berhasil, baik tanpa maupun dengan `VITE_API_URL` Render. Test dijalankan dengan runtime Node bawaan VS Code karena Node.js belum terpasang.
+**Otomatis — frontend 44 test lulus** (`vitest`) dan `vite build` berhasil, baik tanpa maupun dengan `VITE_API_URL` backend online. Test dijalankan dengan runtime Node bawaan VS Code karena Node.js belum terpasang.
 
 **Groq asli (API key pengembang, backend di laptop)**: 7 skenario (konsep, suku ke-n, jawaban salah, jawaban benar, soal cerita, di luar materi, minta jawaban langsung) semuanya lulus, ±3 dtk per jawaban. Model cadangan otomatis terbukti bekerja saat batas token per menit tercapai. Rincian ada di `docs/KUBI_AI_TUTOR.md`.
 
-**BELUM diuji (butuh deploy Render)**:
-- Deploy Render sungguhan, waktu bangun server, dan akses dari GitHub Pages/HP.
+**Simulasi Vercel**: salinan bersih backend (tanpa `.env`), `VERCEL=1`, key lewat environment variable → `/api/health` `kubi: true`, CORS GitHub Pages 200, jawaban Groq asli berupa petunjuk.
+
+**BELUM diuji (butuh deploy Vercel)**:
+- Deploy Vercel sungguhan dan akses dari GitHub Pages/HP.
 - Tampilan panel chat di browser nyata (laptop & Android).
 
-### Daftar uji manual KUBI (setelah `GROQ_API_KEY` diisi & Render aktif)
-1. Buka web GitHub Pages di HP → Mode Tamu → **Tanya KUBI** → muncul "KUBI sedang bersiap…" (pertama kali), lalu hilang.
+### Daftar uji manual KUBI (setelah `GROQ_API_KEY` diisi & backend Vercel aktif)
+1. Buka web GitHub Pages di HP → Mode Tamu → **Tanya KUBI** → "KUBI sedang bersiap…" sebentar, lalu hilang.
 2. "Apa itu pola bilangan persegi?" → penjelasan singkat dengan contoh, diakhiri satu pertanyaan.
 3. "Suku ke-8 berapa?" → petunjuk, bukan langsung 64. Jawab "16" → tidak menyalahkan, menjelaskan n² ≠ n × 2.
 4. Soal cerita ubin → KUBI menuntun: konteks → diketahui/ditanya → n → Uₙ → arti hasilnya.

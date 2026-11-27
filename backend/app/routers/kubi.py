@@ -47,12 +47,22 @@ def _identify(request: Request) -> dict | None:
     return None
 
 
+def client_ip(request: Request) -> str:
+    """IP asli siswa. Di hosting dengan proxy (Vercel) IP ada di header yang diisi proxy itu sendiri;
+    di laptop header tersebut diabaikan agar tidak bisa dipalsukan."""
+    if request.app.state.settings.behind_proxy:
+        real = request.headers.get("x-real-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]
+        if real.strip():
+            return real.strip()
+    return request.client.host if request.client else "unknown"
+
+
 @router.post("/chat")
 def chat(body: ChatBody, request: Request):
     settings = request.app.state.settings
     client = request.app.state.kubi
     if client is None:
-        raise HTTPException(503, "KUBI belum aktif di server. Guru perlu mengisi GROQ_API_KEY (backend/.env atau Environment di Render).")
+        raise HTTPException(503, "KUBI belum aktif di server. Guru perlu mengisi GROQ_API_KEY (backend/.env atau Environment Variables di Vercel).")
 
     profile = _identify(request)
 
@@ -65,7 +75,7 @@ def chat(body: ChatBody, request: Request):
     while msgs and msgs[0].role == "assistant":
         msgs.pop(0)
 
-    key = f"user:{profile['id']}" if profile else f"ip:{request.client.host if request.client else 'unknown'}"
+    key = f"user:{profile['id']}" if profile else f"ip:{client_ip(request)}"
     if not kubi_limiter.allow(key, settings.kubi_rate_limit_per_minute):
         raise HTTPException(429, "Wah, cepat sekali! Tunggu sebentar (±1 menit) sebelum bertanya lagi, ya.")
 

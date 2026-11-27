@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 from urllib.parse import urlparse
 
@@ -32,7 +33,7 @@ class Settings(BaseSettings):
     # Model cadangan (pisahkan koma), dicoba berurutan bila model utama kena batas kuota (429) atau gangguan.
     # Tiap model Groq punya kuota sendiri. Kosongkan untuk mematikan.
     ai_fallback_model: str = Field("openai/gpt-oss-20b,qwen/qwen3.8-27b", validation_alias=AliasChoices("AI_FALLBACK_MODEL"))
-    # RAHASIA — hanya di backend/.env atau environment variable Render. Jangan di frontend/GitHub.
+    # RAHASIA — hanya di backend/.env atau Environment Variables Vercel. Jangan di frontend/GitHub.
     ai_api_key: str = Field("", validation_alias=AliasChoices("GROQ_API_KEY", "AI_API_KEY", "DEEPSEEK_API_KEY"))
     ai_timeout_seconds: float = Field(60.0, validation_alias=AliasChoices("AI_TIMEOUT_SECONDS", "DEEPSEEK_TIMEOUT_SECONDS"))
     kubi_max_tokens: int = 700
@@ -42,6 +43,13 @@ class Settings(BaseSettings):
     # Izinkan pengguna Mode Tamu (tanpa login) memakai KUBI. Tetap dibatasi rate limit per IP.
     kubi_allow_guest: bool = True
     kubi_rate_limit_per_minute: int = 12
+
+    # true = backend berada di balik proxy tepercaya (Vercel). Otomatis aktif di Vercel (env VERCEL=1).
+    trust_proxy_headers: bool = False
+
+    @property
+    def behind_proxy(self) -> bool:
+        return self.trust_proxy_headers or os.environ.get("VERCEL") == "1"
 
     @property
     def is_local_ai(self) -> bool:

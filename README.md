@@ -20,7 +20,7 @@
 
 Buka link web → **Main sebagai Tamu** → ketik nama → mulai. Tidak perlu memasukkan link Supabase.
 
-Untuk Akun siswa, backend FastAPI perlu berjalan di alamat **HTTPS** (mis. Render.com dengan `render.yaml`), lalu alamatnya diisi di *Pengaturan Server* pada halaman masuk. Lihat [Deploy backend](#7-deploy-backend-https-rendercom). Web aplikasi diperbarui otomatis oleh GitHub Actions setiap ada commit ke `main`.
+Untuk Akun siswa, backend FastAPI perlu berjalan di alamat **HTTPS** (mis. Vercel, gratis), lalu alamatnya diisi di *Pengaturan Server* pada halaman masuk. Lihat [Deploy backend](#7-deploy-backend-https-vercel-gratis). Web aplikasi diperbarui otomatis oleh GitHub Actions setiap ada commit ke `main`.
 
 > Bank soal Mode Tamu (`frontend/src/content/generated/content.json`) diekspor dari `backend/app/content` dengan `python -m scripts.export_content`; test backend memastikan keduanya selalu sama.
 
@@ -62,7 +62,7 @@ Desain penyajiannya didasarkan pada hasil wawancara Cognitive Load (lihat [docs/
 Browser / Android (React)
    ├── baca data milik sendiri ──► Supabase (anon key + RLS)
    ├── login, jawab soal, main game ──► FastAPI ──► Supabase (service role, hanya di server)
-   └── tanya KUBI ──────────────────► FastAPI (Render, online 24 jam) ──► Groq API (GROQ_API_KEY, hanya di server)
+   └── tanya KUBI ──────────────────► FastAPI (Vercel, online 24 jam) ──► Groq API (GROQ_API_KEY, hanya di server)
 ```
 
 - Kunci jawaban (`quiz_questions`) dan ronde permainan (`game_sessions`) **tidak dapat dibaca siswa** (RLS tanpa policy). Semua penilaian dilakukan di server.
@@ -190,9 +190,9 @@ Cek <http://localhost:8000/api/health> → `"configured": true` (dan `"kubi": tr
 3. Jalankan ulang backend, lalu cek `/api/health` → `"kubi": true`.
 4. Di aplikasi, tekan **Tanya KUBI** di pojok kanan bawah.
 
-Agar KUBI juga jalan di web GitHub Pages dan HP, deploy backend ke Render (lihat [langkah 7](#7-deploy-backend-https-rendercom)) dan isi `GROQ_API_KEY` yang sama di sana.
+Agar KUBI juga jalan di web GitHub Pages dan HP, deploy backend ke Vercel (lihat [langkah 7](#7-deploy-backend-https-vercel-gratis)) dan isi `GROQ_API_KEY` yang sama di sana.
 
-> `GROQ_API_KEY` **hanya** ditaruh di `backend/.env` atau *Environment* Render. Jangan di `frontend/.env`, karena nilai `VITE_*` ikut terbundel ke aplikasi dan bisa dilihat siapa pun. `.env` sudah ada di `.gitignore`.
+> `GROQ_API_KEY` **hanya** ditaruh di `backend/.env` atau *Environment Variables* Vercel. Jangan di `frontend/.env`, karena nilai `VITE_*` ikut terbundel ke aplikasi dan bisa dilihat siapa pun. `.env` sudah ada di `.gitignore`.
 >
 > Batas paket gratis Groq per model kira-kira 30 permintaan/menit, ±8.000 token/menit, dan ±1.000 permintaan/hari; cek angka pastinya di <https://console.groq.com/settings/limits>. Satu pertanyaan KUBI memakai ±2.000 token, jadi satu model melayani ±4 pertanyaan/menit. Jika kuota satu model habis, backend otomatis memakai model cadangan berikutnya, sehingga kapasitas totalnya ±12 pertanyaan/menit. Batas per siswa diatur dengan `KUBI_RATE_LIMIT_PER_MINUTE`.
 >
@@ -224,7 +224,7 @@ Prasyarat: **Android Studio** (beserta Android SDK & JDK 17).
 
 APK debug siap pakai sudah tersedia: **`SquareAdventure.apk`** di folder utama. Alamat server diatur dari dalam aplikasi (lihat *Cara cepat*), jadi APK tidak perlu dibuild ulang ketika kredensial berubah.
 
-- Backend dapat berupa laptop di Wi-Fi yang sama (`http://IP-LAPTOP:8000`) atau FastAPI yang di-deploy dengan HTTPS (Render, Railway, Fly.io, VPS). Supabase bukan hosting FastAPI.
+- Backend dapat berupa laptop di Wi-Fi yang sama (`http://IP-LAPTOP:8000`) atau FastAPI yang di-deploy dengan HTTPS (mis. Vercel). Supabase bukan hosting FastAPI.
 - `capacitor.config.json` memakai `androidScheme: "http"` dan `cleartext: true` agar backend HTTP di jaringan lokal dapat dihubungi. Untuk rilis publik dengan backend HTTPS, sebaiknya ubah ke `"androidScheme": "https"` dan hapus `cleartext`.
 
 Membangun ulang APK (Android Studio, atau JDK 17 + Android SDK 34):
@@ -238,21 +238,30 @@ cd android && gradlew assembleDebug   # hasil: android/app/build/outputs/apk/deb
 
 Untuk rilis Play Store gunakan **Build → Generate Signed App Bundle** di Android Studio.
 
-### 7. Deploy backend HTTPS (Render.com)
+### 7. Deploy backend HTTPS (Vercel, gratis)
 
-Web di GitHub Pages memakai HTTPS, sehingga backend juga harus HTTPS. Render gratis dan online 24 jam, tetapi bisa tertidur saat tidak dipakai (lihat catatan di bawah).
+Web di GitHub Pages memakai HTTPS, sehingga backend juga harus HTTPS. Backend dihosting di [Vercel](https://vercel.com) paket **Hobby**:
+- gratis, tanpa kartu kredit;
+- tidak tidur;
+- kuota ±1 juta panggilan per bulan;
+- hanya untuk penggunaan non-komersial, dan proyek sekolah/kuliah memenuhi syarat ini.
 
-1. Masuk ke <https://render.com> dengan akun GitHub → **New → Blueprint** → pilih repo `square-adventure` → **Apply**.
-2. Render membaca `render.yaml` dan meminta nilai rahasia:
-   - `GROQ_API_KEY`: **wajib** untuk KUBI.
-   - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `STUDENT_PASSWORD_SECRET`: hanya untuk login kode siswa. Isinya harus sama persis dengan `backend/.env` di laptop. Kosongkan jika hanya memakai Mode Tamu.
-3. Tunggu sampai status **Live**, lalu buka `https://square-adventure-api.onrender.com/api/health` → `"kubi": true`.
-4. Web GitHub Pages sudah dibuild dengan alamat `https://square-adventure-api.onrender.com`. Jika Render memberi nama lain (mis. `square-adventure-api-ab12.onrender.com`):
+Vercel menjalankan FastAPI `backend/app/main.py` apa adanya, tanpa konfigurasi tambahan.
+
+1. Buka <https://vercel.com/signup> → **Continue with GitHub** → pilih paket **Hobby**.
+2. **Add New… → Project** → pilih repo `square-adventure` → **Import**.
+3. Di halaman konfigurasi:
+   - **Project Name**: `square-adventure-api`
+   - **Root Directory**: klik *Edit* → pilih folder `backend`
+   - **Framework Preset**: *FastAPI* (terdeteksi otomatis)
+   - **Environment Variables**: tambahkan `GROQ_API_KEY` = key Groq Anda. Untuk login kode siswa, tambahkan juga `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, dan `STUDENT_PASSWORD_SECRET` (boleh dilewati jika hanya memakai Mode Tamu).
+4. Klik **Deploy**, tunggu ±1–2 menit, lalu buka `https://square-adventure-api.vercel.app/api/health` → `"kubi": true`.
+5. Web GitHub Pages sudah dibuild dengan alamat `https://square-adventure-api.vercel.app`. Jika Vercel memberi alamat lain (mis. nama proyek sudah dipakai orang):
    - buka GitHub → repo → **Settings → Secrets and variables → Actions → Variables**;
-   - buat `KUBI_API_URL` berisi URL tersebut;
+   - buat `KUBI_API_URL` berisi alamat tersebut;
    - buka tab **Actions** → *Deploy web…* → **Run workflow**.
 
-> Paket gratis Render "tertidur" saat tidak dipakai; permintaan pertama bisa butuh ±1 menit.
+Setiap commit ke `main`, Vercel otomatis memperbarui backend dan GitHub Actions memperbarui web.
 
 ## Pengujian
 
@@ -265,7 +274,7 @@ Status lengkap (termasuk apa yang **belum** diuji) ada di [docs/TESTING.md](docs
 
 ## Keamanan
 
-- Service role key dan `GROQ_API_KEY` hanya di `backend/.env` / Environment Render; frontend hanya memakai anon key.
+- Service role key dan `GROQ_API_KEY` hanya di `backend/.env` / Environment Variables Vercel; frontend hanya memakai anon key.
 - System prompt KUBI disusun di server; frontend tidak dapat mengirim pesan berperan `system`.
 - RLS aktif di semua tabel; siswa hanya dapat membaca baris miliknya.
 - Kunci jawaban & ronde permainan hanya dapat dibaca backend.
