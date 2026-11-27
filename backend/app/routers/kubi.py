@@ -1,6 +1,5 @@
-"""Endpoint Mode AI KUBI. Riwayat percakapan dikirim oleh aplikasi (disimpan di perangkat
-siswa), jadi tidak ada perubahan skema database. Bila endpoint ini tidak aktif, aplikasi
-memakai KUBI Mode Petunjuk (tanpa AI, di browser)."""
+"""Endpoint chatbot KUBI (AI tutor, Groq). Riwayat percakapan dikirim oleh aplikasi (disimpan di
+perangkat siswa), jadi tidak ada perubahan skema database."""
 
 from __future__ import annotations
 
@@ -53,7 +52,7 @@ def chat(body: ChatBody, request: Request):
     settings = request.app.state.settings
     client = request.app.state.kubi
     if client is None:
-        raise HTTPException(503, "Mode AI KUBI belum diaktifkan di server (AI_BASE_URL & AI_MODEL pada backend/.env). KUBI memakai Mode Petunjuk.")
+        raise HTTPException(503, "KUBI belum aktif di server. Guru perlu mengisi GROQ_API_KEY (backend/.env atau Environment di Render).")
 
     profile = _identify(request)
 

@@ -38,52 +38,34 @@ npm run build     # memastikan build produksi bebas error
 
 **APK Android** (`SquareAdventure.apk`, 3,9 MB) berhasil dibuild dengan Gradle (JDK 17, SDK 34). Diperiksa dengan `aapt`: paket `id.squareadventure.app`, label "SQUARE ADVENTURE", minSdk 22 / targetSdk 34, izin INTERNET, cleartext diizinkan, aset web lengkap.
 
-## KUBI (Mode Petunjuk & Mode AI) — diuji 27 November 2026
+## KUBI (AI tutor, Groq) — diuji 27 November 2026
 
-**Otomatis — backend 124 test lulus**: 82 test lama tetap lulus, ditambah 42 test KUBI di `tests/test_kubi.py`, termasuk penyaring topik dan contoh percakapan untuk model lokal. Server AI digantikan tiruan; tidak ada panggilan internet.
+**Otomatis — backend 129 test lulus**: 82 test lama tetap lulus, ditambah 47 test KUBI di `tests/test_kubi.py`. Groq digantikan tiruan; tidak ada panggilan internet.
 
 | Area | Yang diuji |
 |---|---|
-| Konfigurasi | Tanpa `AI_BASE_URL` → Mode AI nonaktif (503, `/api/health` → `kubi: false`); Ollama lokal aktif tanpa API key; layanan cloud wajib API key; placeholder `isi-...` diabaikan; nama lama `DEEPSEEK_*` tetap diterima |
-| Ollama | URL `…/v1/chat/completions`, tanpa header Authorization, prompt ringkas; tag `<think>` dibuang; Ollama mati → 503 dengan pesan jelas; model belum diunduh → saran `ollama pull` |
-| Mode Tamu & login | Mode AI jalan tanpa Supabase; `KUBI_ALLOW_GUEST=false` → 401; nama siswa login diambil dari profil; token palsu → 401 |
+| Konfigurasi | Groq adalah bawaan (cukup `GROQ_API_KEY`); tanpa key → 503 dengan pesan jelas; placeholder diabaikan; nama lama `DEEPSEEK_*`/`AI_API_KEY` tetap diterima |
+| Groq | URL `https://api.groq.com/openai/v1/chat/completions`, header Bearer, model utama; **kuota habis (429) → model cadangan otomatis**; key salah tidak dicoba ulang; model `gpt-oss` memakai `reasoning_effort: low` |
+| Proxy Render | Rate limit memakai IP dari `X-Forwarded-For` (uvicorn `--proxy-headers`), terpisah per siswa |
+| Mode Tamu & login | KUBI jalan tanpa Supabase; `KUBI_ALLOW_GUEST=false` → 401; nama siswa login diambil dari profil; token palsu → 401 |
 | Validasi & keamanan | Pesan kosong/terlalu panjang/bukan dari siswa, dan peran `system` dari frontend → 422; riwayat dipangkas 12 pesan; rate limit 429; API key tidak pernah muncul di respons |
-| Pemetaan error | HTTP 401/402/403/429/400/500/503, timeout, gagal koneksi, respons kosong/tidak valid → pesan ramah |
-| System prompt | Prompt lengkap & ringkas memuat identitas KUBI, materi, Literasi Matematis, Cognitive Load, scaffolding, penanganan jawaban salah & di luar materi; RMT tidak masuk prompt selama `kubi_rmt.md` kosong |
+| Pemetaan error | HTTP 401/402/403/404/429/400/500/503, timeout, gagal koneksi, respons kosong/tidak valid → pesan ramah |
+| System prompt | Memuat identitas KUBI, materi, Literasi Matematis, Cognitive Load, scaffolding, penanganan jawaban salah & di luar materi; RMT tidak masuk prompt selama `kubi_rmt.md` kosong |
 
-**Otomatis — frontend 62 test lulus** (`vitest`) dan `vite build` berhasil. Test dijalankan dengan runtime Node bawaan VS Code karena Node.js belum terpasang. Ada 18 test Mode Petunjuk (`kubiLocal.test.js`), termasuk pembagian tugas Mode Petunjuk ↔ Mode AI:
-- tidak langsung memberi jawaban akhir;
-- diagnosis n × 2 dan suku yang bergeser satu;
-- pembahasan lengkap setelah 3 kali salah;
-- alur soal cerita konteks → n → hitung → interpretasi;
-- suku ke berapa, bilangan yang bukan persegi, suku berikutnya, selisih, menemukan rumus, pertanyaan di luar materi;
-- kunci jawaban 200 soal acak dicek ulang.
+**Otomatis — frontend 44 test lulus** (`vitest`) dan `vite build` berhasil, baik tanpa maupun dengan `VITE_API_URL` Render. Test dijalankan dengan runtime Node bawaan VS Code karena Node.js belum terpasang.
 
-**Ujung-ke-ujung HTTP**:
-- uvicorn + server tiruan bergaya Ollama: `/api/health` → `kubi: true`, jawaban tanpa `<think>`, tanpa API key;
-- Ollama dimatikan → 503, yang memicu Mode Petunjuk di aplikasi;
-- tanpa konfigurasi AI → `kubi: false`.
+**BELUM diuji (butuh API key Groq & deploy Render)**:
+- Jawaban asli Groq: kualitas jawaban terhadap materi, jawaban salah, hint bertahap, dan pertanyaan di luar materi.
+- Deploy Render sungguhan, waktu bangun server, dan akses dari GitHub Pages/HP.
+- Tampilan panel chat di browser nyata (laptop & Android).
 
-**Model asli (Ollama 0.40.18 + `qwen2.5:3b`, sudah terpasang di laptop pengembangan)**:
-- Pertanyaan di luar materi → ditolak ramah oleh penyaring (±2 dtk).
-- Pertanyaan bebas → dijawab ±8–20 dtk (pertanyaan pertama ±20–35 dtk). Bahasanya ramah, tetapi isinya kadang kurang tepat.
-- Sebelum pembagian tugas: model menilai jawaban salah "16" (suku ke-8) sebagai "Tepat!" dan menjawab soal secara langsung. Karena itu soal dan pengecekan jawaban kini selalu ditangani Mode Petunjuk. Hasil lengkap ada di `docs/KUBI_AI_TUTOR.md`.
-
-**BELUM diuji**:
-- Tampilan panel chat di browser nyata (laptop & Android), termasuk perpindahan otomatis Mode AI → Mode Petunjuk.
-
-### Daftar uji manual KUBI
-Mode Petunjuk (tanpa pengaturan apa pun):
-1. "Suku ke-8 berapa?" → petunjuk, tidak langsung 64. Jawab "16" → penjelasan n × 2. Jawab "64" → apresiasi.
-2. Tombol **Beri aku soal latihan** dan **Soal cerita, dong** → soal baru dengan tombol *Minta petunjuk* / *Jelaskan lengkap*.
-3. Matikan Wi-Fi → pita "Internet terputus", KUBI tetap menjawab.
-
-Mode AI (setelah Ollama + `AI_BASE_URL` diisi):
-4. Label **Mode AI**. Tanya "Apa itu pola bilangan persegi?" → jawaban singkat + satu pertanyaan.
-5. Jawab salah → tidak menyalahkan. Pertanyaan bukan matematika → ditolak ramah.
-6. Tutup Ollama lalu bertanya → KUBI menjawab dengan Mode Petunjuk dan ada keterangannya.
-
-Umum:
+### Daftar uji manual KUBI (setelah `GROQ_API_KEY` diisi & Render aktif)
+1. Buka web GitHub Pages di HP → Mode Tamu → **Tanya KUBI** → muncul "KUBI sedang bersiap…" (pertama kali), lalu hilang.
+2. "Apa itu pola bilangan persegi?" → penjelasan singkat dengan contoh, diakhiri satu pertanyaan.
+3. "Suku ke-8 berapa?" → petunjuk, bukan langsung 64. Jawab "16" → tidak menyalahkan, menjelaskan n² ≠ n × 2.
+4. Soal cerita ubin → KUBI menuntun: konteks → diketahui/ditanya → n → Uₙ → arti hasilnya.
+5. "Siapa presiden pertama?" → ditolak ramah, diajak kembali ke materi.
+6. Laptop (`MULAI-SQUARE-ADVENTURE.bat`) → pertanyaan yang sama → gaya jawaban sama.
 7. Buka Final Challenge → tombol KUBI tidak muncul.
 8. Keluar, lalu masuk sebagai siswa lain → riwayat obrolan siswa sebelumnya tidak terlihat.
 

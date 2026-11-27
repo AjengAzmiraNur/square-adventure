@@ -1,4 +1,4 @@
-"""Test KUBI Mode AI (Ollama / server AI kompatibel OpenAI) — tanpa memanggil internet."""
+"""Test KUBI (Groq / server AI kompatibel OpenAI) — tanpa memanggil internet."""
 
 import json
 
@@ -45,7 +45,7 @@ def ask(client, text="Apa itu pola bilangan persegi?", **extra):
 def test_not_configured_returns_503(env):
     r = ask(env["client"])
     assert r.status_code == 503
-    assert "AI_BASE_URL" in r.json()["detail"]
+    assert "GROQ_API_KEY" in r.json()["detail"]
 
 
 def test_health_reports_kubi(env, kubi):
@@ -345,3 +345,73 @@ def test_local_mode_blocks_off_topic_and_adds_examples():
 def test_cloud_mode_has_no_filter_or_examples(env, kubi):
     assert ask(env["client"], "Siapa presiden pertama Indonesia?").json()["reply"] == kubi.reply
     assert len(kubi.calls[0]) == 2
+
+
+# ---------- Groq (bawaan) ----------
+
+GROQ = "https://api.groq.com/openai/v1"
+
+
+def test_groq_is_default_and_only_needs_key(monkeypatch):
+    s = Settings(_env_file=None)
+    assert s.ai_base_url == GROQ and s.ai_model == "llama-3.3-70b-versatile"
+    assert not s.is_kubi_configured and not s.compact_prompt
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_test_123")
+    s = Settings(_env_file=None)
+    assert s.ai_api_key == "gsk_test_123" and s.is_kubi_configured and not s.is_local_ai
+
+
+def test_groq_request_and_fallback_on_quota():
+    seen = []
+
+    def handler(req):
+        body = json.loads(req.content)
+        seen.append(body["model"])
+        if body["model"] == "llama-3.3-70b-versatile":
+            return httpx.Response(429, json={"error": {"message": "rate limit"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Halo dari model cadangan"}}]})
+
+    c = ChatClient("gsk_x", base_url=GROQ, model="llama-3.3-70b-versatile", fallback_model="llama-3.1-8b-instant",
+                   transport=httpx.MockTransport(handler))
+    assert c.complete([{"role": "user", "content": "hai"}]) == "Halo dari model cadangan"
+    assert seen == ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
+    assert c.url == "https://api.groq.com/openai/v1/chat/completions"
+
+
+def test_no_fallback_for_invalid_key():
+    seen = []
+
+    def handler(req):
+        seen.append(json.loads(req.content)["model"])
+        return httpx.Response(401, json={"error": {"message": "Invalid API Key"}})
+
+    c = ChatClient("bad", base_url=GROQ, model="a", fallback_model="b", transport=httpx.MockTransport(handler))
+    with pytest.raises(KubiError) as e:
+        c.complete([])
+    assert e.value.status == 503 and seen == ["a"]
+
+
+def test_gpt_oss_reasoning_effort_low():
+    seen = {}
+
+    def handler(req):
+        seen.update(json.loads(req.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok", "reasoning": "..."}}]})
+
+    ChatClient("k", base_url=GROQ, model="openai/gpt-oss-120b", transport=httpx.MockTransport(handler)).complete([])
+    assert seen["reasoning_effort"] == "low" and seen["max_tokens"] >= 2000
+
+
+def test_rate_limit_uses_forwarded_client_ip():
+    """Di Render (proxy), uvicorn --proxy-headers mengisi request.client dari X-Forwarded-For;
+    batas per-IP harus terpisah untuk tiap siswa."""
+    kubi_limiter.hits.clear()
+    s = Settings(_env_file=None, kubi_rate_limit_per_minute=1)
+    app = create_app(s, kubi_client=FakeKubi())
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+    client = TestClient(ProxyHeadersMiddleware(app, trusted_hosts="*"))
+    body = {"messages": [{"role": "user", "content": "hai"}]}
+    a = client.post("/api/kubi/chat", json=body, headers={"X-Forwarded-For": "10.0.0.1"})
+    b = client.post("/api/kubi/chat", json=body, headers={"X-Forwarded-For": "10.0.0.2"})
+    c = client.post("/api/kubi/chat", json=body, headers={"X-Forwarded-For": "10.0.0.1"})
+    assert (a.status_code, b.status_code, c.status_code) == (200, 200, 429)

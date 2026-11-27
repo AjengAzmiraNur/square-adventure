@@ -22,17 +22,18 @@ class Settings(BaseSettings):
     cors_origins: str = "https://ajengazmiranur.github.io,http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,capacitor://localhost,http://localhost,https://localhost"
     login_rate_limit_per_minute: int = 10
 
-    # ==== Mode AI KUBI (opsional) ====
-    # Server AI apa pun yang kompatibel dengan OpenAI Chat Completions:
-    #   - Ollama di laptop (GRATIS, data tidak keluar dari laptop): AI_BASE_URL=http://localhost:11434/v1
-    #   - DeepSeek (berbayar): AI_BASE_URL=https://api.deepseek.com
-    # Jika AI_BASE_URL kosong, KUBI tetap berjalan dalam Mode Petunjuk (tanpa AI) di aplikasi.
-    # Nama lama DEEPSEEK_* tetap diterima.
-    ai_base_url: str = Field("", validation_alias=AliasChoices("AI_BASE_URL", "DEEPSEEK_BASE_URL"))
-    ai_model: str = Field("", validation_alias=AliasChoices("AI_MODEL", "DEEPSEEK_MODEL"))
-    # RAHASIA (hanya untuk layanan cloud). Ollama lokal tidak memerlukan API key.
-    ai_api_key: str = Field("", validation_alias=AliasChoices("AI_API_KEY", "DEEPSEEK_API_KEY"))
-    ai_timeout_seconds: float = Field(120.0, validation_alias=AliasChoices("AI_TIMEOUT_SECONDS", "DEEPSEEK_TIMEOUT_SECONDS"))
+    # ==== AI tutor KUBI ====
+    # Bawaan: Groq (gratis tanpa saldo, https://console.groq.com) — cukup isi GROQ_API_KEY.
+    # Server lain yang kompatibel OpenAI Chat Completions juga bisa (mis. Ollama lokal:
+    # AI_BASE_URL=http://localhost:11434/v1). Nama lama DEEPSEEK_* tetap diterima.
+    ai_base_url: str = Field("https://api.groq.com/openai/v1",
+                             validation_alias=AliasChoices("AI_BASE_URL", "DEEPSEEK_BASE_URL"))
+    ai_model: str = Field("llama-3.3-70b-versatile", validation_alias=AliasChoices("AI_MODEL", "DEEPSEEK_MODEL"))
+    # Model cadangan bila model utama kena batas kuota (429) atau gangguan. Kosongkan untuk mematikan.
+    ai_fallback_model: str = Field("llama-3.1-8b-instant", validation_alias=AliasChoices("AI_FALLBACK_MODEL"))
+    # RAHASIA — hanya di backend/.env atau environment variable Render. Jangan di frontend/GitHub.
+    ai_api_key: str = Field("", validation_alias=AliasChoices("GROQ_API_KEY", "AI_API_KEY", "DEEPSEEK_API_KEY"))
+    ai_timeout_seconds: float = Field(60.0, validation_alias=AliasChoices("AI_TIMEOUT_SECONDS", "DEEPSEEK_TIMEOUT_SECONDS"))
     kubi_max_tokens: int = 700
     kubi_temperature: float = 0.6
     # auto = prompt ringkas untuk model lokal kecil, lengkap untuk layanan cloud.

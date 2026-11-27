@@ -5,7 +5,7 @@ Tugas backend:
 - penilaian latihan/evaluasi/permainan di server (kunci jawaban tidak dikirim ke browser),
 - pemberian XP, level, bintang, dan lencana (tidak bisa dimanipulasi dari frontend),
 - pengelolaan data siswa oleh guru,
-- Mode AI KUBI (Ollama lokal / server AI kompatibel OpenAI); API key (jika ada) hanya di server.
+- AI tutor KUBI (Groq, gratis); API key hanya berada di server.
 """
 
 from __future__ import annotations
@@ -42,13 +42,13 @@ def create_app(settings: Settings | None = None, *, repo=None, auth_provider=Non
     app.state.repo = repo
     app.state.auth = auth_provider
 
-    # Mode AI KUBI (opsional). Bekerja juga tanpa Supabase (untuk Mode Tamu).
+    # AI tutor KUBI. Bekerja juga tanpa Supabase (untuk Mode Tamu).
     if kubi_client is None and settings.is_kubi_configured:
         from .services.kubi import ChatClient
 
         kubi_client = ChatClient.from_settings(settings)
     elif kubi_client is None:
-        log.info("Mode AI KUBI tidak aktif (AI_BASE_URL kosong): aplikasi memakai KUBI Mode Petunjuk.")
+        log.warning("GROQ_API_KEY belum diisi: chatbot KUBI akan mengembalikan 503.")
     app.state.kubi = kubi_client
 
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_credentials=False,

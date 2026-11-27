@@ -1,5 +1,7 @@
-# Blueprint Render.com untuk backend FastAPI SQUARE ADVENTURE (HTTPS gratis).
-# Render Dashboard → New → Blueprint → pilih repo ini → isi nilai rahasia.
+# Blueprint Render.com untuk backend FastAPI SQUARE ADVENTURE (HTTPS gratis, online 24 jam).
+# Render Dashboard → New → Blueprint → pilih repo ini → isi nilai rahasia (sync: false).
+# Catatan paket gratis: server "tidur" setelah ±15 menit tanpa akses; permintaan pertama
+# setelahnya butuh ±1 menit (aplikasi menampilkan "KUBI sedang bersiap…").
 services:
   - type: web
     name: square-adventure-api
@@ -7,11 +9,24 @@ services:
     plan: free
     rootDir: backend
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    # --proxy-headers: rate limit KUBI memakai IP asli siswa, bukan IP proxy Render.
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"
     healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.7
+      # ---- KUBI (wajib) ----
+      - key: GROQ_API_KEY            # RAHASIA: dari https://console.groq.com/keys
+        sync: false
+      - key: AI_MODEL
+        value: llama-3.3-70b-versatile
+      - key: AI_FALLBACK_MODEL
+        value: llama-3.1-8b-instant
+      - key: KUBI_ALLOW_GUEST
+        value: "true"
+      - key: KUBI_RATE_LIMIT_PER_MINUTE
+        value: "8"
+      # ---- Login kode siswa (opsional; kosongkan bila hanya memakai Mode Tamu) ----
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_ANON_KEY
@@ -19,8 +34,6 @@ services:
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
       - key: STUDENT_PASSWORD_SECRET
-        sync: false
-      - key: AI_API_KEY
         sync: false
       - key: STUDENT_EMAIL_DOMAIN
         value: siswa.squareadventure.id

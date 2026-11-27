@@ -46,13 +46,13 @@ Desain penyajiannya didasarkan pada hasil wawancara Cognitive Load (lihat [docs/
 | Gamifikasi | XP, 6 level petualang, bintang, 9 lencana, notifikasi |
 | Profil & Riwayat | Data pribadi, nilai, lencana, riwayat aktivitas dengan filter |
 | Data Siswa (guru) | Tambah siswa & kode, aktif/nonaktifkan |
-| **KUBI — tutor chat** | Chat dengan KUBI di semua halaman, **gratis**: *Mode Petunjuk* (tanpa AI, bisa offline) dan *Mode AI* opsional (Ollama di laptop). Petunjuk bertahap, cek jawaban & diagnosis kesalahan, soal latihan & soal cerita; riwayat obrolan per pengguna; disembunyikan saat Final Challenge. Lihat [docs/KUBI_AI_TUTOR.md](docs/KUBI_AI_TUTOR.md) |
+| **KUBI — AI tutor** | Chat dengan KUBI (AI, **gratis** via Groq) di semua halaman — laptop, web GitHub Pages, dan HP memakai server AI yang sama. Petunjuk bertahap, cek jawaban, contoh & soal cerita; riwayat obrolan per pengguna; disembunyikan saat Final Challenge. Lihat [docs/KUBI_AI_TUTOR.md](docs/KUBI_AI_TUTOR.md) |
 
 ## Teknologi
 
 - **Frontend**: React 18 + Vite 5, Tailwind CSS 3, Lucide React, React Router, supabase-js, Three.js, SVG, CSS animation
 - **Backend**: Python + FastAPI (penilaian, XP, lencana, login kode, data guru, AI tutor KUBI)
-- **KUBI**: Mode Petunjuk (tutor terprogram di browser) + Mode AI opsional via **Ollama** (model lokal gratis, mis. `qwen2.5:3b`), dipanggil dari backend dengan format OpenAI Chat Completions
+- **KUBI (AI tutor)**: [Groq](https://console.groq.com) (gratis tanpa saldo), model `llama-3.3-70b-versatile` (cadangan `llama-3.1-8b-instant`), dipanggil **hanya dari backend**
 - **Database & Auth**: Supabase (PostgreSQL + Supabase Auth) dengan Row Level Security
 - **Android**: Capacitor 6
 
@@ -62,7 +62,7 @@ Desain penyajiannya didasarkan pada hasil wawancara Cognitive Load (lihat [docs/
 Browser / Android (React)
    ├── baca data milik sendiri ──► Supabase (anon key + RLS)
    ├── login, jawab soal, main game ──► FastAPI ──► Supabase (service role, hanya di server)
-   └── tanya KUBI ──► Mode Petunjuk (di browser)  atau  FastAPI ──► Ollama di laptop (Mode AI, opsional)
+   └── tanya KUBI ──────────────────► FastAPI (Render, online 24 jam) ──► Groq API (GROQ_API_KEY, hanya di server)
 ```
 
 - Kunci jawaban (`quiz_questions`) dan ronde permainan (`game_sessions`) **tidak dapat dibaca siswa** (RLS tanpa policy). Semua penilaian dilakukan di server.
@@ -95,7 +95,7 @@ Browser / Android (React)
 │   ├── scripts/
 │   │   ├── generate_seed.py     # membuat supabase/seed.sql
 │   │   └── create_user.py       # membuat akun guru/siswa dari terminal
-│   └── tests/                   # 124 test pytest
+│   └── tests/                   # 129 test pytest
 └── frontend/
     ├── .env.example
     ├── capacitor.config.json
@@ -107,7 +107,7 @@ Browser / Android (React)
         ├── components/          # AppShell, Kubi, KubiChat, SquareGrid, MapPath, quiz/, games/, lesson/, lab/
         ├── context/             # Auth, Progress, Toast
         ├── content/             # konten materi & info permainan
-        └── lib/                 # supabase, api, kubi (chat), kubiLocal (Mode Petunjuk), squares, levels
+        └── lib/                 # supabase, api, kubi (chat KUBI), squares (matematika), levels
 ```
 
 ---
@@ -180,24 +180,23 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 Cek <http://localhost:8000/api/health> → `"configured": true` (dan `"kubi": true` jika Mode AI KUBI sudah diatur). Dokumentasi API: <http://localhost:8000/docs>.
 
-### 3b. KUBI — Mode Petunjuk & Mode AI (gratis)
+### 3b. Mengaktifkan KUBI (AI tutor, Groq gratis)
 
-**Mode Petunjuk** langsung aktif tanpa pengaturan apa pun. Mode ini juga jalan di GitHub Pages, Mode Tamu, APK, dan saat offline. Tekan tombol **Tanya KUBI** di pojok kanan bawah.
-
-**Mode AI (opsional, gratis)** memakai model AI lokal lewat [Ollama](https://ollama.com), sehingga data siswa tidak keluar dari laptop:
-
-1. Pasang Ollama dari <https://ollama.com/download>.
-2. Di terminal, unduh model sekali (±2 GB): `ollama pull qwen2.5:3b`
-3. Isi `backend/.env`:
+1. Buat API key gratis di <https://console.groq.com/keys>. Login bisa dengan Google/GitHub, tanpa kartu kredit dan tanpa saldo. Pemilik akun harus berusia 18 tahun ke atas.
+2. Isi `backend/.env`:
    ```
-   AI_BASE_URL=http://localhost:11434/v1
-   AI_MODEL=qwen2.5:3b
+   GROQ_API_KEY=gsk_xxxxxxxxxxxxxxxx
    ```
-4. Jalankan ulang backend. Cek `/api/health` → `"kubi": true`. Di panel KUBI akan tampil label **Mode AI**.
+3. Jalankan ulang backend, lalu cek `/api/health` → `"kubi": true`.
+4. Di aplikasi, tekan **Tanya KUBI** di pojok kanan bawah.
 
-Saat Mode AI aktif, soal dan pengecekan jawaban tetap ditangani Mode Petunjuk (pasti benar). AI hanya menjawab pertanyaan bebas, karena model lokal kecil tidak andal untuk memeriksa jawaban. Jika Ollama mati atau lambat, KUBI otomatis kembali ke Mode Petunjuk. Pengaturan lain ada di `backend/.env.example`: `AI_TIMEOUT_SECONDS`, `KUBI_PROMPT_STYLE`, `KUBI_ALLOW_GUEST`, `KUBI_RATE_LIMIT_PER_MINUTE`.
+Agar KUBI juga jalan di web GitHub Pages dan HP, deploy backend ke Render (lihat [langkah 7](#7-deploy-backend-https-rendercom)) dan isi `GROQ_API_KEY` yang sama di sana.
 
-> **Tidak memakai layanan AI cloud gratis.** DeepSeek API berbayar. Ketentuan Gemini API gratis melarang penggunaannya di aplikasi untuk pengguna di bawah 18 tahun (siswa SMP). Penjelasannya ada di [docs/KUBI_AI_TUTOR.md](docs/KUBI_AI_TUTOR.md). Jika suatu saat memakai layanan berbayar, isi `AI_API_KEY` **hanya** di `backend/.env`, jangan di `frontend/.env` (nilai `VITE_*` ikut terbundel ke aplikasi).
+> `GROQ_API_KEY` **hanya** ditaruh di `backend/.env` atau *Environment* Render. Jangan di `frontend/.env`, karena nilai `VITE_*` ikut terbundel ke aplikasi dan bisa dilihat siapa pun. `.env` sudah ada di `.gitignore`.
+>
+> Batas paket gratis Groq kira-kira 30 permintaan/menit dan ±1.000 permintaan/hari per model; cek angka pastinya di <https://console.groq.com/settings/limits>. Jika kuota model utama habis, backend otomatis memakai model cadangan. Batas per siswa diatur dengan `KUBI_RATE_LIMIT_PER_MINUTE`.
+>
+> Groq tidak memakai isi percakapan untuk melatih model. Aplikasi untuk pengguna di bawah umur diperbolehkan, tetapi pemilik aplikasi bertanggung jawab atas kepatuhan hukum terkait data pribadi anak. Karena itu KUBI diinstruksikan untuk tidak meminta data pribadi. Gemini API gratis **tidak** dipakai, karena ketentuannya melarang aplikasi untuk pengguna di bawah 18 tahun.
 >
 > Panduan model RMT untuk KUBI diisi di `backend/app/content/kubi_rmt.md`. Saat ini masih kosong karena dokumen RMT belum tersedia.
 
@@ -241,27 +240,32 @@ Untuk rilis Play Store gunakan **Build → Generate Signed App Bundle** di Andro
 
 ### 7. Deploy backend HTTPS (Render.com)
 
-Web di GitHub Pages memakai HTTPS, sehingga backend juga harus HTTPS.
+Web di GitHub Pages memakai HTTPS, sehingga backend juga harus HTTPS. Render gratis dan online 24 jam, tetapi bisa tertidur saat tidak dipakai (lihat catatan di bawah).
 
-1. Masuk ke <https://render.com> dengan akun GitHub → **New → Blueprint** → pilih repo `square-adventure`.
-2. Render membaca `render.yaml`. Isi `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, dan `STUDENT_PASSWORD_SECRET` (sama persis dengan `backend/.env` di laptop agar akun siswa tetap bisa login). (KUBI di Render memakai Mode Petunjuk; Mode AI Ollama hanya untuk backend di laptop.)
-3. Setelah aktif, buka `https://<nama-service>.onrender.com/api/health` → `"configured": true`.
-4. Buka web aplikasi → *Pengaturan Server* → isi alamat backend `https://<nama-service>.onrender.com` → **Tes koneksi** → **Simpan**.
+1. Masuk ke <https://render.com> dengan akun GitHub → **New → Blueprint** → pilih repo `square-adventure` → **Apply**.
+2. Render membaca `render.yaml` dan meminta nilai rahasia:
+   - `GROQ_API_KEY`: **wajib** untuk KUBI.
+   - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `STUDENT_PASSWORD_SECRET`: hanya untuk login kode siswa. Isinya harus sama persis dengan `backend/.env` di laptop. Kosongkan jika hanya memakai Mode Tamu.
+3. Tunggu sampai status **Live**, lalu buka `https://square-adventure-api.onrender.com/api/health` → `"kubi": true`.
+4. Web GitHub Pages sudah dibuild dengan alamat `https://square-adventure-api.onrender.com`. Jika Render memberi nama lain (mis. `square-adventure-api-ab12.onrender.com`):
+   - buka GitHub → repo → **Settings → Secrets and variables → Actions → Variables**;
+   - buat `KUBI_API_URL` berisi URL tersebut;
+   - buka tab **Actions** → *Deploy web…* → **Run workflow**.
 
 > Paket gratis Render "tertidur" saat tidak dipakai; permintaan pertama bisa butuh ±1 menit.
 
 ## Pengujian
 
 ```bash
-cd backend && .venv\Scripts\python -m pytest -q     # 124 test
-cd frontend && npm test && npm run build            # 62 test + build
+cd backend && .venv\Scripts\python -m pytest -q     # 129 test
+cd frontend && npm test && npm run build            # 44 test + build
 ```
 
 Status lengkap (termasuk apa yang **belum** diuji) ada di [docs/TESTING.md](docs/TESTING.md).
 
 ## Keamanan
 
-- Service role key (dan `AI_API_KEY` bila memakai layanan berbayar) hanya di `backend/.env`; frontend hanya memakai anon key.
+- Service role key dan `GROQ_API_KEY` hanya di `backend/.env` / Environment Render; frontend hanya memakai anon key.
 - System prompt KUBI disusun di server; frontend tidak dapat mengirim pesan berperan `system`.
 - RLS aktif di semua tabel; siswa hanya dapat membaca baris miliknya.
 - Kunci jawaban & ronde permainan hanya dapat dibaca backend.

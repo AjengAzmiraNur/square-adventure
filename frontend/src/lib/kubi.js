@@ -1,7 +1,5 @@
-// Chatbot KUBI.
-// - Mode AI (opsional): backend /api/kubi/chat → server AI (mis. Ollama di laptop). API key, jika ada,
-//   TIDAK pernah berada di frontend — hanya di backend/.env.
-// - Mode Petunjuk: tutor terprogram tanpa AI (lib/kubiLocal.js), dipakai bila Mode AI tidak tersedia.
+// Chatbot KUBI: aplikasi (laptop, GitHub Pages, HP) → backend /api/kubi/chat (Render) → Groq.
+// API key Groq TIDAK pernah berada di frontend — hanya di backend/.env atau Environment Render.
 import { supabase } from './supabase'
 import { API_URL, ApiError } from './api'
 import { isGuestMode } from './mode'
@@ -14,54 +12,51 @@ export const historyKey = (userId) => `${HISTORY_PREFIX}${userId || 'anon'}`
 
 const validMessage = (m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string'
 
-/** Riwayat percakapan + pertanyaan aktif Mode Petunjuk, per pengguna, disimpan di perangkat ini. */
-export function loadChat(userId) {
+/** Riwayat percakapan per pengguna, disimpan di perangkat ini (format lama juga dibaca). */
+export function loadHistory(userId) {
   try {
     const raw = JSON.parse(localStorage.getItem(historyKey(userId)) || '[]')
-    if (Array.isArray(raw)) return { messages: raw.filter(validMessage), pending: null } // format lama
-    return {
-      messages: Array.isArray(raw?.messages) ? raw.messages.filter(validMessage) : [],
-      pending: raw?.pending && typeof raw.pending === 'object' ? raw.pending : null,
-    }
+    const list = Array.isArray(raw) ? raw : raw?.messages
+    return Array.isArray(list) ? list.filter(validMessage).map(({ role, content }) => ({ role, content })) : []
   } catch {
-    return { messages: [], pending: null }
+    return []
   }
 }
 
-export function saveChat(userId, messages, pending = null) {
+export function saveHistory(userId, messages) {
   try {
-    localStorage.setItem(historyKey(userId), JSON.stringify({ messages: messages.slice(-MAX_STORED), pending }))
+    localStorage.setItem(historyKey(userId), JSON.stringify(messages.slice(-MAX_STORED)))
   } catch {
     /* penyimpanan penuh / diblokir: riwayat hanya bertahan selama halaman terbuka */
   }
 }
 
-export const loadHistory = (userId) => loadChat(userId).messages
-export const saveHistory = (userId, messages) => saveChat(userId, messages, null)
+let lastReady = 0
 
-let aiStatus = { at: 0, ok: false }
-
-/** Apakah Mode AI aktif di backend? (dicek lewat /api/health, disimpan sementara 60 detik) */
-export async function isKubiAiAvailable() {
-  if (!API_URL || (typeof navigator !== 'undefined' && navigator.onLine === false)) return false
-  if (Date.now() - aiStatus.at < 60_000) return aiStatus.ok
+/**
+ * Cek & "bangunkan" server KUBI. Server gratis Render tidur saat tidak dipakai, jadi
+ * pemanggilan pertama bisa butuh ±1 menit.
+ * @returns {Promise<'ready'|'off'|'down'|'nourl'|'offline'>}
+ */
+export async function checkKubi({ timeoutMs = 90_000 } = {}) {
+  if (!API_URL) return 'nourl'
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'offline'
+  if (Date.now() - lastReady < 5 * 60_000) return 'ready'
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
-  const timer = setTimeout(() => ctrl?.abort(), 4000)
-  let ok = false
+  const timer = setTimeout(() => ctrl?.abort(), timeoutMs)
   try {
     const res = await fetch(`${API_URL}/api/health`, { signal: ctrl?.signal })
-    ok = res.ok && (await res.json())?.kubi === true
+    const data = res.ok ? await res.json() : null
+    if (data?.kubi === true) {
+      lastReady = Date.now()
+      return 'ready'
+    }
+    return data ? 'off' : 'down'
   } catch {
-    ok = false
+    return 'down'
   } finally {
     clearTimeout(timer)
   }
-  aiStatus = { at: Date.now(), ok }
-  return ok
-}
-
-export function markKubiAiDown() {
-  aiStatus = { at: Date.now(), ok: false }
 }
 
 export function clearHistory(userId) {

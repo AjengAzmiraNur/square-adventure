@@ -1,8 +1,8 @@
-"""KUBI — Mode AI (opsional) untuk AI tutor SQUARE ADVENTURE.
+"""KUBI — AI tutor SQUARE ADVENTURE.
 
-Memanggil server AI apa pun yang kompatibel dengan OpenAI Chat Completions
-(``<AI_BASE_URL>/chat/completions``): Ollama di laptop (gratis, lokal) atau DeepSeek (berbayar).
-Jika Mode AI tidak aktif, aplikasi memakai KUBI Mode Petunjuk (tanpa AI) di frontend.
+Memanggil server AI yang kompatibel dengan OpenAI Chat Completions
+(``<AI_BASE_URL>/chat/completions``). Bawaan: Groq (gratis, cloud, online 24 jam lewat backend
+di Render). Ollama lokal atau layanan lain tetap bisa dipakai dengan mengganti AI_BASE_URL/AI_MODEL.
 
 - System prompt disusun di server (siswa tidak dapat menggantinya).
 - API key (jika ada) hanya dibaca dari konfigurasi backend dan tidak pernah dikirim ke browser.
@@ -232,15 +232,19 @@ _THINK = re.compile(r"<think>.*?</think>", re.S | re.I)
 
 
 class ChatClient:
-    """Pemanggil endpoint ``<base_url>/chat/completions`` (format OpenAI: Ollama, DeepSeek, dll.)."""
+    """Pemanggil endpoint ``<base_url>/chat/completions`` (format OpenAI: Groq, Ollama, DeepSeek, dll.)."""
 
-    def __init__(self, api_key: str = "", *, base_url: str, model: str, local: bool = False,
-                 timeout: float = 120.0, max_tokens: int = 700, temperature: float = 0.6,
+    # Kegagalan sementara yang dicoba ulang dengan model cadangan.
+    RETRY_STATUS = {429, 502, 504}
+
+    def __init__(self, api_key: str = "", *, base_url: str, model: str, fallback_model: str = "",
+                 local: bool = False, timeout: float = 60.0, max_tokens: int = 700, temperature: float = 0.6,
                  transport: httpx.BaseTransport | None = None):
         self._api_key = api_key.strip()
         self.local = local
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.model = model
+        self.fallback_model = fallback_model.strip()
         self.timeout = timeout
         self.max_tokens = max_tokens
         self.temperature = temperature
@@ -248,13 +252,26 @@ class ChatClient:
 
     @classmethod
     def from_settings(cls, s) -> "ChatClient":
-        return cls(s.ai_api_key, base_url=s.ai_base_url, model=s.ai_model, local=s.is_local_ai,
-                   timeout=s.ai_timeout_seconds, max_tokens=s.kubi_max_tokens,
+        return cls(s.ai_api_key, base_url=s.ai_base_url, model=s.ai_model, fallback_model=s.ai_fallback_model,
+                   local=s.is_local_ai, timeout=s.ai_timeout_seconds, max_tokens=s.kubi_max_tokens,
                    temperature=s.kubi_temperature)
 
     def complete(self, messages: list[dict]) -> str:
-        payload = {"model": self.model, "messages": messages, "stream": False,
+        try:
+            return self._complete(messages, self.model)
+        except KubiError as exc:
+            if exc.status in self.RETRY_STATUS and self.fallback_model and self.fallback_model != self.model:
+                log.warning("Model %s gagal (%s); mencoba model cadangan %s", self.model, exc.status, self.fallback_model)
+                return self._complete(messages, self.fallback_model)
+            raise
+
+    def _complete(self, messages: list[dict], model: str) -> str:
+        payload = {"model": model, "messages": messages, "stream": False,
                    "max_tokens": self.max_tokens, "temperature": self.temperature}
+        if "gpt-oss" in model:
+            # Model penalaran di Groq: penalaran di field terpisah; "low" agar token jawaban tidak habis.
+            payload["reasoning_effort"] = "low"
+            payload["max_tokens"] = max(self.max_tokens, 2000)
         headers = {"Content-Type": "application/json"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
@@ -266,18 +283,20 @@ class ChatClient:
         except httpx.HTTPError as exc:
             log.error("Gagal menghubungi server AI: %s", type(exc).__name__)
             if self.local:
-                raise KubiError("Mode AI KUBI belum menyala di laptop (Ollama). KUBI memakai Mode Petunjuk dulu, ya.", 503) from exc
+                raise KubiError("Server AI lokal (Ollama) belum menyala. Beri tahu guru, ya.", 503) from exc
             raise KubiError("KUBI sedang tidak bisa dihubungi. Coba lagi sebentar lagi.", 502) from exc
 
         if res.status_code != 200:
             # Jangan meneruskan isi error mentah (bisa memuat detail akun) ke siswa.
             log.error("Server AI HTTP %s: %s", res.status_code, res.text[:300])
             if res.status_code in (401, 403):
-                raise KubiError("Mode AI KUBI belum bisa dipakai: API key di server tidak valid. Beri tahu guru.", 503)
+                raise KubiError("KUBI belum bisa dipakai: API key AI di server tidak valid. Beri tahu guru.", 503)
             if res.status_code == 402:
-                raise KubiError("Mode AI KUBI sedang istirahat karena kuota layanan AI habis. Beri tahu guru, ya.", 503)
-            if res.status_code == 404 and self.local:
-                raise KubiError(f"Model AI '{self.model}' belum diunduh di laptop. Jalankan: ollama pull {self.model}", 503)
+                raise KubiError("KUBI sedang istirahat karena kuota layanan AI habis. Beri tahu guru, ya.", 503)
+            if res.status_code == 404:
+                if self.local:
+                    raise KubiError(f"Model AI '{model}' belum diunduh di laptop. Jalankan: ollama pull {model}", 503)
+                raise KubiError("Model AI KUBI tidak ditemukan di server AI. Beri tahu guru.", 502)
             if res.status_code == 429:
                 raise KubiError("KUBI sedang menerima banyak pertanyaan. Tunggu sebentar lalu coba lagi.", 429)
             if res.status_code in (400, 422):
