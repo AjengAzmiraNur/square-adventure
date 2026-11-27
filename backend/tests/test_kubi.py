@@ -354,7 +354,8 @@ GROQ = "https://api.groq.com/openai/v1"
 
 def test_groq_is_default_and_only_needs_key(monkeypatch):
     s = Settings(_env_file=None)
-    assert s.ai_base_url == GROQ and s.ai_model == "llama-3.3-70b-versatile"
+    assert s.ai_base_url == GROQ and s.ai_model == "openai/gpt-oss-120b"
+    assert s.ai_fallback_model == "openai/gpt-oss-20b,qwen/qwen3.8-27b"
     assert not s.is_kubi_configured and not s.compact_prompt
     monkeypatch.setenv("GROQ_API_KEY", "gsk_test_123")
     s = Settings(_env_file=None)
@@ -415,3 +416,33 @@ def test_rate_limit_uses_forwarded_client_ip():
     b = client.post("/api/kubi/chat", json=body, headers={"X-Forwarded-For": "10.0.0.2"})
     c = client.post("/api/kubi/chat", json=body, headers={"X-Forwarded-For": "10.0.0.1"})
     assert (a.status_code, b.status_code, c.status_code) == (200, 200, 429)
+
+
+def test_fallback_chain_tries_each_model_in_order():
+    seen = []
+
+    def handler(req):
+        body = json.loads(req.content)
+        seen.append((body["model"], body.get("reasoning_effort")))
+        if body["model"] != "qwen/qwen3.8-27b":
+            return httpx.Response(429, json={"error": {"message": "rate limit"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Ayo cari bersama!"}}]})
+
+    c = ChatClient("k", base_url=GROQ, model="openai/gpt-oss-120b", fallback_model="openai/gpt-oss-20b, qwen/qwen3.8-27b",
+                   transport=httpx.MockTransport(handler))
+    assert c.complete([]) == "Ayo cari bersama!"
+    assert seen == [("openai/gpt-oss-120b", "low"), ("openai/gpt-oss-20b", "low"), ("qwen/qwen3.8-27b", "none")]
+
+
+def test_all_models_exhausted_gives_friendly_429():
+    c = ChatClient("k", base_url=GROQ, model="a", fallback_model="b,c",
+                   transport=httpx.MockTransport(lambda _r: httpx.Response(429, json={})))
+    with pytest.raises(KubiError) as e:
+        c.complete([])
+    assert e.value.status == 429 and "banyak pertanyaan" in str(e.value)
+
+
+def test_prompt_forbids_revealing_answers():
+    assert "ATURAN PALING PENTING" in BASE_PROMPT
+    assert "JANGAN menuliskan hasil akhirnya" in BASE_PROMPT
+    assert "JANGAN menyebutkan jawaban yang benar" in BASE_PROMPT

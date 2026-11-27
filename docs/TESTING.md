@@ -40,7 +40,7 @@ npm run build     # memastikan build produksi bebas error
 
 ## KUBI (AI tutor, Groq) — diuji 27 November 2026
 
-**Otomatis — backend 129 test lulus**: 82 test lama tetap lulus, ditambah 47 test KUBI di `tests/test_kubi.py`. Groq digantikan tiruan; tidak ada panggilan internet.
+**Otomatis — backend 132 test lulus**: 82 test lama tetap lulus, ditambah 50 test KUBI di `tests/test_kubi.py`. Groq digantikan tiruan; tidak ada panggilan internet.
 
 | Area | Yang diuji |
 |---|---|
@@ -54,8 +54,9 @@ npm run build     # memastikan build produksi bebas error
 
 **Otomatis — frontend 44 test lulus** (`vitest`) dan `vite build` berhasil, baik tanpa maupun dengan `VITE_API_URL` Render. Test dijalankan dengan runtime Node bawaan VS Code karena Node.js belum terpasang.
 
-**BELUM diuji (butuh API key Groq & deploy Render)**:
-- Jawaban asli Groq: kualitas jawaban terhadap materi, jawaban salah, hint bertahap, dan pertanyaan di luar materi.
+**Groq asli (API key pengembang, backend di laptop)**: 7 skenario (konsep, suku ke-n, jawaban salah, jawaban benar, soal cerita, di luar materi, minta jawaban langsung) semuanya lulus, ±3 dtk per jawaban. Model cadangan otomatis terbukti bekerja saat batas token per menit tercapai. Rincian ada di `docs/KUBI_AI_TUTOR.md`.
+
+**BELUM diuji (butuh deploy Render)**:
 - Deploy Render sungguhan, waktu bangun server, dan akses dari GitHub Pages/HP.
 - Tampilan panel chat di browser nyata (laptop & Android).
 

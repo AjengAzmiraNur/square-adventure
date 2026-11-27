@@ -28,9 +28,10 @@ class Settings(BaseSettings):
     # AI_BASE_URL=http://localhost:11434/v1). Nama lama DEEPSEEK_* tetap diterima.
     ai_base_url: str = Field("https://api.groq.com/openai/v1",
                              validation_alias=AliasChoices("AI_BASE_URL", "DEEPSEEK_BASE_URL"))
-    ai_model: str = Field("llama-3.3-70b-versatile", validation_alias=AliasChoices("AI_MODEL", "DEEPSEEK_MODEL"))
-    # Model cadangan bila model utama kena batas kuota (429) atau gangguan. Kosongkan untuk mematikan.
-    ai_fallback_model: str = Field("llama-3.1-8b-instant", validation_alias=AliasChoices("AI_FALLBACK_MODEL"))
+    ai_model: str = Field("openai/gpt-oss-120b", validation_alias=AliasChoices("AI_MODEL", "DEEPSEEK_MODEL"))
+    # Model cadangan (pisahkan koma), dicoba berurutan bila model utama kena batas kuota (429) atau gangguan.
+    # Tiap model Groq punya kuota sendiri. Kosongkan untuk mematikan.
+    ai_fallback_model: str = Field("openai/gpt-oss-20b,qwen/qwen3.8-27b", validation_alias=AliasChoices("AI_FALLBACK_MODEL"))
     # RAHASIA — hanya di backend/.env atau environment variable Render. Jangan di frontend/GitHub.
     ai_api_key: str = Field("", validation_alias=AliasChoices("GROQ_API_KEY", "AI_API_KEY", "DEEPSEEK_API_KEY"))
     ai_timeout_seconds: float = Field(60.0, validation_alias=AliasChoices("AI_TIMEOUT_SECONDS", "DEEPSEEK_TIMEOUT_SECONDS"))

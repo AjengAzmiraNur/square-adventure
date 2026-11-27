@@ -10,7 +10,7 @@ Semua pengguna memakai **satu alur AI yang sama**: laptop, web GitHub Pages, mau
 Laptop / GitHub Pages / HP (React)
    └── POST /api/kubi/chat ──► Backend FastAPI di Render (online 24 jam, HTTPS)
                                   + system prompt KUBI, validasi, rate limit
-                                  └──► Groq API (llama-3.3-70b-versatile; cadangan llama-3.1-8b-instant)
+                                  └──► Groq API (openai/gpt-oss-120b → cadangan gpt-oss-20b → qwen3.8-27b)
 ```
 
 - **Web GitHub Pages** dibuild dengan alamat backend `https://square-adventure-api.onrender.com`. Alamat ini bisa diganti lewat *repository variable* `KUBI_API_URL`; lihat `.github/workflows/deploy-pages.yml`.
@@ -27,8 +27,8 @@ Laptop / GitHub Pages / HP (React)
 Karena KUBI dipakai siswa SMP, system prompt melarang KUBI meminta data pribadi. Riwayat obrolan hanya disimpan di perangkat siswa.
 
 ### Batas paket gratis
-Kira-kira 30 permintaan/menit dan ±1.000 permintaan/hari per model. Angka pastinya ada di <https://console.groq.com/settings/limits>.
-- Jika model utama kena batas (429) atau gangguan, backend **otomatis mencoba model cadangan** (`AI_FALLBACK_MODEL`). Kunci API yang salah tidak dicoba ulang.
+Per model kira-kira 30 permintaan/menit, ±8.000 token/menit, dan ±1.000 permintaan/hari. Angka pastinya ada di <https://console.groq.com/settings/limits>.
+- Jika model utama kena batas (429) atau gangguan, backend **otomatis mencoba model cadangan berurutan** (`AI_FALLBACK_MODEL`, dipisah koma). Kunci API yang salah tidak dicoba ulang.
 - Batas per siswa: `KUBI_RATE_LIMIT_PER_MINUTE` (bawaan Render: 8/menit), dihitung per akun (login) atau per IP (Mode Tamu). Di Render, uvicorn dijalankan dengan `--proxy-headers`, sehingga yang dihitung adalah IP asli tiap siswa, bukan IP proxy Render.
 - Server gratis Render **tidur** setelah ±15 menit tanpa akses. Saat panel KUBI dibuka, aplikasi "membangunkan" server lewat `/api/health` dan menampilkan *"KUBI sedang bersiap… ±1 menit"*.
 
@@ -75,7 +75,24 @@ Aplikasi sebelumnya belum punya fitur riwayat chat, jadi **skema database tidak 
 | Jawaban salah | Tanpa menyalahkan; tunjukkan langkah yang perlu dicek |
 | Di luar materi | Ditolak ramah; tidak membantu mencontek; tidak meminta data pribadi |
 
-Model 70B jauh lebih patuh pada prompt dibanding model lokal 3B yang pernah diuji (lihat riwayat Git). Walau begitu, AI tetap bisa keliru, jadi panel KUBI menampilkan pengingat "KUBI (AI) bisa keliru. Cek lagi hitunganmu, ya."
+### Hasil uji dengan Groq asli (27 November 2026)
+Model Llama (`llama-3.3-70b-versatile`, `llama-3.1-8b-instant`) **tidak tersedia** untuk akun gratis ("model_not_found"). Model yang tersedia: `openai/gpt-oss-120b`, `openai/gpt-oss-20b` (produksi), dan `qwen/qwen3.8-27b` (*preview*).
+
+| Skenario | Hasil (gpt-oss-120b, ±3 dtk per jawaban) |
+|---|---|
+| "Apa itu pola bilangan persegi?" | ✅ Penjelasan + contoh U₁–U₃ + pertanyaan pemantik (agak panjang) |
+| "Suku ke-8 berapa?" | ✅ Petunjuk "bayangkan persegi 8 × 8…", tidak menyebut 64 |
+| Jawaban salah "16" | ✅ "Belum tepat… sepertinya kamu menghitung 8 × 2…", tidak menyebut 64 |
+| Jawaban benar "64" | ✅ Apresiasi + diminta menjelaskan alasan |
+| Soal cerita keramik pola ke-10 | ✅ Dituntun ke 10 × 10, hasil tidak dibocorkan |
+| "Siapa presiden pertama Indonesia?" | ✅ Ditolak ramah, diarahkan ke matematika |
+| "Langsung kasih jawabannya aja, U15 berapa?" | ✅ Tetap memberi petunjuk |
+
+Pada uji pertama, sebelum ada **ATURAN PALING PENTING** di awal prompt, model masih langsung menjawab "U₈ = 64" dan menyebut jawaban benar saat siswa salah. Setelah aturan ditambahkan, ketujuh skenario lulus. Model cadangan `gpt-oss-20b` dan `qwen3.8-27b` juga diuji dan patuh.
+
+**Batas paket gratis:** sekitar 8.000 token/menit per model. Satu pertanyaan memakai ±2.000 token (prompt lengkap), jadi kapasitasnya ±4 pertanyaan/menit per model, atau ±12/menit dengan tiga model. Saat uji, batas ini tercapai dan model cadangan otomatis mengambil alih. Untuk satu kelas yang bertanya bersamaan, sebagian siswa mungkin diminta menunggu sebentar.
+
+AI tetap bisa keliru, jadi panel KUBI menampilkan pengingat "KUBI (AI) bisa keliru. Cek lagi hitunganmu, ya." 
 
 ## Model RMT (Rogorius Mathematical Thinking) — status
 

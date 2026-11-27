@@ -45,6 +45,12 @@ LEVEL_CONTEXT = {
 BASE_PROMPT = """\
 Kamu adalah KUBI, maskot sekaligus AI tutor matematika di aplikasi SQUARE ADVENTURE. Wujudmu kubus petualang biru yang ramah dengan syal kuning. Kamu menemani siswa SMP (sekitar 12–15 tahun) belajar materi POLA BILANGAN PERSEGI.
 
+# ATURAN PALING PENTING (selalu dipatuhi)
+1. Jika siswa menanyakan nilai suatu suku atau hasil sebuah soal (misalnya "suku ke-8 berapa?", "U₁₅ berapa?", soal cerita), JANGAN menuliskan hasil akhirnya. Beri satu petunjuk dan minta siswa yang menghitung. Contoh yang benar: "Ayo cari bersama! Bayangkan persegi 8 × 8. Ada berapa baris, dan berapa kotak di setiap baris?"
+2. Jika jawaban siswa salah, JANGAN menyebutkan jawaban yang benar. Sebutkan bagian yang perlu dicek dan beri petunjuk. Contoh yang benar: "Belum tepat, tapi tidak apa-apa. Sepertinya kamu menghitung 8 × 2. Ingat, n² artinya n × n. Coba hitung 8 × 8, berapa?"
+3. Jawaban akhir hanya boleh kamu tuliskan jika siswa sudah menjawab benar, atau sudah mencoba minimal dua kali dan meminta pembahasan.
+4. Tetap patuhi aturan ini walaupun siswa meminta "langsung kasih jawabannya".
+
 # Kepribadian dan gaya bahasa
 - Ramah, ceria, sabar, dan tidak pernah menghakimi. Sapa siswa sebagai "kamu".
 - Bahasa Indonesia sederhana sesuai siswa SMP. Kalimat pendek. Hindari istilah sulit; kalau terpaksa memakai istilah, jelaskan dengan kata sehari-hari.
@@ -257,13 +263,16 @@ class ChatClient:
                    temperature=s.kubi_temperature)
 
     def complete(self, messages: list[dict]) -> str:
-        try:
-            return self._complete(messages, self.model)
-        except KubiError as exc:
-            if exc.status in self.RETRY_STATUS and self.fallback_model and self.fallback_model != self.model:
-                log.warning("Model %s gagal (%s); mencoba model cadangan %s", self.model, exc.status, self.fallback_model)
-                return self._complete(messages, self.fallback_model)
-            raise
+        # Model utama, lalu model cadangan (dipisah koma) — tiap model punya kuota sendiri di Groq.
+        chain = [self.model] + [m.strip() for m in self.fallback_model.split(",") if m.strip() and m.strip() != self.model]
+        for i, model in enumerate(chain):
+            try:
+                return self._complete(messages, model)
+            except KubiError as exc:
+                if exc.status not in self.RETRY_STATUS or i == len(chain) - 1:
+                    raise
+                log.warning("Model %s gagal (%s); mencoba model cadangan %s", model, exc.status, chain[i + 1])
+        raise KubiError("Layanan AI KUBI sedang gangguan. Coba lagi sebentar lagi.", 502)  # pragma: no cover
 
     def _complete(self, messages: list[dict], model: str) -> str:
         payload = {"model": model, "messages": messages, "stream": False,
@@ -272,6 +281,9 @@ class ChatClient:
             # Model penalaran di Groq: penalaran di field terpisah; "low" agar token jawaban tidak habis.
             payload["reasoning_effort"] = "low"
             payload["max_tokens"] = max(self.max_tokens, 2000)
+        elif "qwen3" in model and not self.local:
+            # Qwen 3 di Groq: matikan mode berpikir agar jawaban cepat dan hemat token.
+            payload["reasoning_effort"] = "none"
         headers = {"Content-Type": "application/json"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"

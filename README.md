@@ -52,7 +52,7 @@ Desain penyajiannya didasarkan pada hasil wawancara Cognitive Load (lihat [docs/
 
 - **Frontend**: React 18 + Vite 5, Tailwind CSS 3, Lucide React, React Router, supabase-js, Three.js, SVG, CSS animation
 - **Backend**: Python + FastAPI (penilaian, XP, lencana, login kode, data guru, AI tutor KUBI)
-- **KUBI (AI tutor)**: [Groq](https://console.groq.com) (gratis tanpa saldo), model `llama-3.3-70b-versatile` (cadangan `llama-3.1-8b-instant`), dipanggil **hanya dari backend**
+- **KUBI (AI tutor)**: [Groq](https://console.groq.com) (gratis tanpa saldo), model `openai/gpt-oss-120b` (cadangan otomatis `openai/gpt-oss-20b` → `qwen/qwen3.8-27b`), dipanggil **hanya dari backend**
 - **Database & Auth**: Supabase (PostgreSQL + Supabase Auth) dengan Row Level Security
 - **Android**: Capacitor 6
 
@@ -95,7 +95,7 @@ Browser / Android (React)
 │   ├── scripts/
 │   │   ├── generate_seed.py     # membuat supabase/seed.sql
 │   │   └── create_user.py       # membuat akun guru/siswa dari terminal
-│   └── tests/                   # 129 test pytest
+│   └── tests/                   # 132 test pytest
 └── frontend/
     ├── .env.example
     ├── capacitor.config.json
@@ -194,7 +194,7 @@ Agar KUBI juga jalan di web GitHub Pages dan HP, deploy backend ke Render (lihat
 
 > `GROQ_API_KEY` **hanya** ditaruh di `backend/.env` atau *Environment* Render. Jangan di `frontend/.env`, karena nilai `VITE_*` ikut terbundel ke aplikasi dan bisa dilihat siapa pun. `.env` sudah ada di `.gitignore`.
 >
-> Batas paket gratis Groq kira-kira 30 permintaan/menit dan ±1.000 permintaan/hari per model; cek angka pastinya di <https://console.groq.com/settings/limits>. Jika kuota model utama habis, backend otomatis memakai model cadangan. Batas per siswa diatur dengan `KUBI_RATE_LIMIT_PER_MINUTE`.
+> Batas paket gratis Groq per model kira-kira 30 permintaan/menit, ±8.000 token/menit, dan ±1.000 permintaan/hari; cek angka pastinya di <https://console.groq.com/settings/limits>. Satu pertanyaan KUBI memakai ±2.000 token, jadi satu model melayani ±4 pertanyaan/menit. Jika kuota satu model habis, backend otomatis memakai model cadangan berikutnya, sehingga kapasitas totalnya ±12 pertanyaan/menit. Batas per siswa diatur dengan `KUBI_RATE_LIMIT_PER_MINUTE`.
 >
 > Groq tidak memakai isi percakapan untuk melatih model. Aplikasi untuk pengguna di bawah umur diperbolehkan, tetapi pemilik aplikasi bertanggung jawab atas kepatuhan hukum terkait data pribadi anak. Karena itu KUBI diinstruksikan untuk tidak meminta data pribadi. Gemini API gratis **tidak** dipakai, karena ketentuannya melarang aplikasi untuk pengguna di bawah 18 tahun.
 >
@@ -257,7 +257,7 @@ Web di GitHub Pages memakai HTTPS, sehingga backend juga harus HTTPS. Render gra
 ## Pengujian
 
 ```bash
-cd backend && .venv\Scripts\python -m pytest -q     # 129 test
+cd backend && .venv\Scripts\python -m pytest -q     # 132 test
 cd frontend && npm test && npm run build            # 44 test + build
 ```
 
