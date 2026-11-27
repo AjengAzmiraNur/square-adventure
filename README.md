@@ -4,7 +4,8 @@
 
 | | Link |
 |---|---|
-| 🌐 Web aplikasi | **https://ajengazmiranur.github.io/square-adventure/** |
+| 🌐 Web aplikasi (+ KUBI AI) | **https://square-adventure.vercel.app** |
+| 🪞 Salinan (GitHub Pages) | https://ajengazmiranur.github.io/square-adventure/ |
 | 📱 APK Android | https://github.com/AjengAzmiraNur/square-adventure/releases/latest |
 | 💻 Kode sumber | https://github.com/AjengAzmiraNur/square-adventure |
 
@@ -20,7 +21,7 @@
 
 Buka link web → **Main sebagai Tamu** → ketik nama → mulai. Tidak perlu memasukkan link Supabase.
 
-Untuk Akun siswa, backend FastAPI perlu berjalan di alamat **HTTPS** (mis. Vercel, gratis), lalu alamatnya diisi di *Pengaturan Server* pada halaman masuk. Lihat [Deploy backend](#7-deploy-backend-https-vercel-gratis). Web aplikasi diperbarui otomatis oleh GitHub Actions setiap ada commit ke `main`.
+Untuk Akun siswa, backend FastAPI perlu berjalan di alamat **HTTPS** (mis. Vercel, gratis), lalu alamatnya diisi di *Pengaturan Server* pada halaman masuk. Lihat [Deploy backend](#7-deploy-ke-vercel-satu-link-web--kubi-gratis). Web aplikasi diperbarui otomatis oleh GitHub Actions setiap ada commit ke `main`.
 
 > Bank soal Mode Tamu (`frontend/src/content/generated/content.json`) diekspor dari `backend/app/content` dengan `python -m scripts.export_content`; test backend memastikan keduanya selalu sama.
 
@@ -62,7 +63,7 @@ Desain penyajiannya didasarkan pada hasil wawancara Cognitive Load (lihat [docs/
 Browser / Android (React)
    ├── baca data milik sendiri ──► Supabase (anon key + RLS)
    ├── login, jawab soal, main game ──► FastAPI ──► Supabase (service role, hanya di server)
-   └── tanya KUBI ──────────────────► FastAPI (Vercel, online 24 jam) ──► Groq API (GROQ_API_KEY, hanya di server)
+   └── tanya KUBI ──────────────────► /api/kubi/chat (FastAPI di Vercel, domain yang sama) ──► Groq API (GROQ_API_KEY, hanya di server)
 ```
 
 - Kunci jawaban (`quiz_questions`) dan ronde permainan (`game_sessions`) **tidak dapat dibaca siswa** (RLS tanpa policy). Semua penilaian dilakukan di server.
@@ -95,7 +96,7 @@ Browser / Android (React)
 │   ├── scripts/
 │   │   ├── generate_seed.py     # membuat supabase/seed.sql
 │   │   └── create_user.py       # membuat akun guru/siswa dari terminal
-│   └── tests/                   # 132 test pytest
+│   └── tests/                   # 136 test pytest
 └── frontend/
     ├── .env.example
     ├── capacitor.config.json
@@ -190,7 +191,7 @@ Cek <http://localhost:8000/api/health> → `"configured": true` (dan `"kubi": tr
 3. Jalankan ulang backend, lalu cek `/api/health` → `"kubi": true`.
 4. Di aplikasi, tekan **Tanya KUBI** di pojok kanan bawah.
 
-Agar KUBI juga jalan di web GitHub Pages dan HP, deploy backend ke Vercel (lihat [langkah 7](#7-deploy-backend-https-vercel-gratis)) dan isi `GROQ_API_KEY` yang sama di sana.
+Untuk web dan HP, KUBI sudah online di **https://square-adventure.vercel.app** (lihat [langkah 7](#7-deploy-ke-vercel-satu-link-web--kubi-gratis)).
 
 > `GROQ_API_KEY` **hanya** ditaruh di `backend/.env` atau *Environment Variables* Vercel. Jangan di `frontend/.env`, karena nilai `VITE_*` ikut terbundel ke aplikasi dan bisa dilihat siapa pun. `.env` sudah ada di `.gitignore`.
 >
@@ -238,35 +239,40 @@ cd android && gradlew assembleDebug   # hasil: android/app/build/outputs/apk/deb
 
 Untuk rilis Play Store gunakan **Build → Generate Signed App Bundle** di Android Studio.
 
-### 7. Deploy backend HTTPS (Vercel, gratis)
+### 7. Deploy ke Vercel (satu link: web + KUBI, gratis)
 
-Web di GitHub Pages memakai HTTPS, sehingga backend juga harus HTTPS. Backend dihosting di [Vercel](https://vercel.com) paket **Hobby**:
-- gratis, tanpa kartu kredit;
-- tidak tidur;
-- kuota ±1 juta panggilan per bulan;
-- hanya untuk penggunaan non-komersial, dan proyek sekolah/kuliah memenuhi syarat ini.
+Seluruh aplikasi (tampilan web **dan** backend FastAPI) disajikan oleh **satu proyek Vercel** di **https://square-adventure.vercel.app**:
 
-Vercel menjalankan FastAPI `backend/app/main.py` apa adanya, tanpa konfigurasi tambahan.
+| Alamat | Isi |
+|---|---|
+| `https://square-adventure.vercel.app/` | Tampilan web (hasil `vite build` dari `frontend/`) |
+| `https://square-adventure.vercel.app/api/...` | Backend FastAPI (`api/index.py` → `backend/app`), termasuk KUBI `/api/kubi/chat` |
 
-1. Buka <https://vercel.com/signup> → **Continue with GitHub** → pilih paket **Hobby**.
-2. **Add New… → Project** → pilih repo `square-adventure` → **Import**.
-3. Di halaman konfigurasi:
-   - **Project Name**: `square-adventure-api`
-   - **Root Directory**: klik *Edit* → pilih folder `backend`
-   - **Framework Preset**: *FastAPI* (terdeteksi otomatis)
-   - **Environment Variables**: tambahkan `GROQ_API_KEY` = key Groq Anda. Untuk login kode siswa, tambahkan juga `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, dan `STUDENT_PASSWORD_SECRET` (boleh dilewati jika hanya memakai Mode Tamu).
-4. Klik **Deploy**, tunggu ±1–2 menit, lalu buka `https://square-adventure-api.vercel.app/api/health` → `"kubi": true`.
-5. Web GitHub Pages sudah dibuild dengan alamat `https://square-adventure-api.vercel.app`. Jika Vercel memberi alamat lain (mis. nama proyek sudah dipakai orang):
-   - buka GitHub → repo → **Settings → Secrets and variables → Actions → Variables**;
-   - buat `KUBI_API_URL` berisi alamat tersebut;
-   - buka tab **Actions** → *Deploy web…* → **Run workflow**.
+Frontend memanggil API dengan **path relatif** `/api/...`, sehingga otomatis berjalan di domain Vercel mana pun. Konfigurasinya ada di:
+- `vercel.json`: perintah build frontend, folder hasil `frontend/dist`, dan aturan yang mengarahkan `/api/...` ke fungsi Python;
+- `api/index.py`: titik masuk fungsi Python;
+- `requirements.txt` di folder utama: dependensi Python untuk Vercel.
 
-Setiap commit ke `main`, Vercel otomatis memperbarui backend dan GitHub Actions memperbarui web.
+Paketnya **Vercel Hobby**: gratis, tanpa kartu kredit, tidak tidur, dan hanya untuk non-komersial.
+
+Pengaturan proyek Vercel `square-adventure`:
+
+| Pengaturan | Nilai |
+|---|---|
+| Root Directory | `./` (kosong / folder utama repo) |
+| Framework Preset | *Other* (diatur oleh `vercel.json`) |
+| Build & Output | dari `vercel.json` (biarkan *override* mati) |
+| Environment Variables | `GROQ_API_KEY` (Production). Opsional untuk login kode siswa: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `STUDENT_PASSWORD_SECRET` (backend) serta `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (frontend) |
+| Git | Repo `AjengAzmiraNur/square-adventure`, branch produksi `main` |
+
+Setiap push ke `main` membuat Vercel otomatis membangun ulang web dan backend. GitHub Actions juga tetap memperbarui salinan GitHub Pages, yang memanggil backend `https://square-adventure.vercel.app`.
+
+> Laptop tetap bisa dipakai tanpa Vercel: `MULAI-SQUARE-ADVENTURE.bat` (backend menyajikan web di <http://localhost:8000>), atau `npm run dev` di `frontend` yang meneruskan `/api` ke `localhost:8000` lewat proxy Vite.
 
 ## Pengujian
 
 ```bash
-cd backend && .venv\Scripts\python -m pytest -q     # 132 test
+cd backend && .venv\Scripts\python -m pytest -q     # 136 test
 cd frontend && npm test && npm run build            # 44 test + build
 ```
 

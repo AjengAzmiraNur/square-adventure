@@ -2,20 +2,20 @@
 
 KUBI adalah maskot SQUARE ADVENTURE yang bisa diajak mengobrol dengan AI. Tombol **Tanya KUBI** muncul di semua halaman aplikasi setelah masuk, kecuali saat Final Challenge. Tujuannya agar nilai evaluasi benar-benar hasil kerja siswa.
 
-Semua pengguna memakai **satu alur AI yang sama**: laptop, web GitHub Pages, maupun HP, termasuk Mode Tamu.
+Semua pengguna memakai **satu alur AI yang sama**: laptop, web, maupun HP, termasuk Mode Tamu. Link utama: **https://square-adventure.vercel.app** (web dan API di satu domain).
 
 ## Alur
 
 ```
-Laptop / GitHub Pages / HP (React)
-   └── POST /api/kubi/chat ──► Backend FastAPI di Vercel (gratis, online 24 jam, HTTPS)
-                                  + system prompt KUBI, validasi, rate limit
-                                  └──► Groq API (openai/gpt-oss-120b → cadangan gpt-oss-20b → qwen3.8-27b)
+Browser laptop / HP → https://square-adventure.vercel.app
+   ├── /            tampilan web (frontend/dist)
+   └── /api/kubi/chat ──► FastAPI (api/index.py → backend/app) + system prompt KUBI, validasi, rate limit
+                            └──► Groq API (openai/gpt-oss-120b → cadangan gpt-oss-20b → qwen3.8-27b)
 ```
 
-- **Web GitHub Pages** dibuild dengan alamat backend `https://square-adventure-api.vercel.app`. Alamat ini bisa diganti lewat *repository variable* `KUBI_API_URL`; lihat `.github/workflows/deploy-pages.yml`.
+- **Web utama** (https://square-adventure.vercel.app) memanggil API dengan path relatif `/api/...` di domain yang sama. Salinan GitHub Pages memanggil `https://square-adventure.vercel.app/api/...`.
 - **Laptop** (`MULAI-SQUARE-ADVENTURE.bat` → <http://localhost:8000>) memakai backend laptop dengan `GROQ_API_KEY` yang sama, jadi KUBI-nya sama persis.
-- **HP** membuka link GitHub Pages dan memakai backend Vercel.
+- **HP** cukup membuka https://square-adventure.vercel.app.
 
 ### Kenapa Groq?
 | Layanan | Gratis tanpa saldo | Boleh untuk aplikasi siswa di bawah 18 tahun |
